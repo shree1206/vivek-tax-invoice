@@ -42,13 +42,20 @@ $max = max([1, ...array_map(fn($x) => (float) $x['sales'], $months)]); ?>
             <form class="report-filter"><label class="field">From<input type="date" name="from"
                         value="<?= h($from) ?>"></label><label class="field">To<input type="date" name="to"
                         value="<?= h($to) ?>"></label>
-                <div><button class="btn btn-primary">Apply filters</button> <a class="btn btn-outline"
-                        href="export_report.php?from=<?= h(urlencode($from)) ?>&to=<?= h(urlencode($to)) ?>">Export CSV</a>
+                <div>
+                    <button class="btn btn-primary">Apply filters</button>
+                    <a class="btn btn-outline"
+                        href="export_report.php?from=<?= h(urlencode($from)) ?>&to=<?= h(urlencode($to)) ?>">Export
+                        CSV</a>
+                    <a class="btn btn-outline"
+                        href="sales_report_pdf.php?from=<?= h(urlencode($from)) ?>&to=<?= h(urlencode($to)) ?>">Download
+                        PDF </a>
                 </div>
             </form>
         </section>
         <div class="stats-grid">
-            <div class="stat-card"><span>Invoices in period</span><b><?= number_format($sum['invoice_count']) ?></b></div>
+            <div class="stat-card"><span>Invoices in period</span><b><?= number_format($sum['invoice_count']) ?></b>
+            </div>
             <div class="stat-card"><span>Sales total</span><b>₹ <?= money($sum['sales']) ?></b></div>
             <div class="stat-card"><span>Taxable value</span><b>₹ <?= money($sum['taxable']) ?></b></div>
             <div class="stat-card"><span>Payments received in period</span><b>₹ <?= money($paid) ?></b></div>
@@ -77,7 +84,8 @@ $max = max([1, ...array_map(fn($x) => (float) $x['sales'], $months)]); ?>
             </div><?php if (!$months): ?>
                 <p class="muted">No invoices in the last 12 months.</p><?php endif; ?><?php foreach ($months as $r): ?>
                 <div class="bar-row"><span><?= h($r['month_label']) ?></span>
-                    <div class="bar-track"><i style="width:<?= round((float) $r['sales'] / $max * 100, 1) ?>%"></i></div><b>₹
+                    <div class="bar-track"><i style="width:<?= round((float) $r['sales'] / $max * 100, 1) ?>%"></i></div>
+                    <b>₹
                         <?= money($r['sales']) ?></b>
                 </div><?php endforeach; ?>
         </section>
