@@ -40,7 +40,8 @@ function calculateInvoice(array $items, float $rate, string $mode, string $round
   $taxable = ($mode === 'inclusive' && $rate > 0) ? $subtotal / (1 + $rate / 100) : $subtotal;
   $taxTotal = ($mode === 'inclusive') ? $subtotal - $taxable : $taxable * $rate / 100;
   $round = function ($v) use ($rounding) {
-    return $rounding === 'up' ? ceil($v - 1e-8) : ($rounding === 'nearest' ? round($v, 0, PHP_ROUND_HALF_UP) : round($v, 2)); };
+    return $rounding === 'up' ? ceil($v - 1e-8) : ($rounding === 'nearest' ? round($v, 0, PHP_ROUND_HALF_UP) : round($v, 2));
+  };
   $cgst = $sgst = $igst = 0;
   if ($taxType === 'inter')
     $igst = $round($taxTotal);
@@ -51,6 +52,32 @@ function calculateInvoice(array $items, float $rate, string $mode, string $round
   $grand = ($mode === 'inclusive') ? $subtotal : ($subtotal + $cgst + $sgst + $igst);
   return ['subtotal' => $subtotal, 'taxable' => round($taxable, 2), 'cgst' => $cgst, 'sgst' => $sgst, 'igst' => $igst, 'grand' => round($grand, 2), 'tax_total' => round($taxTotal, 2)];
 }
+function calculateInvoiceFromTotal(array &$items, float $total, float $rate, string $rounding, string $taxType): array
+{
+  if (!is_finite($total) || $total <= 0 || round($total, 2) != $total)
+    throw new RuntimeException('Enter a valid final amount in rupees and paise.');
+  $tax = $total - $total / (1 + $rate / 100);
+  $round = fn($v) => $rounding === 'up' ? ceil($v - 1e-8) : ($rounding === 'nearest' ? round($v, 0, PHP_ROUND_HALF_UP) : round($v, 2));
+  $cgst = $sgst = $igst = 0;
+  if ($taxType === 'inter')
+    $igst = $round($tax);
+  else
+    $cgst = $sgst = $round($tax / 2);
+  $subtotal = round($total - $cgst - $sgst - $igst, 2);
+  if ($subtotal < 0)
+    throw new RuntimeException('Final amount is too small for the selected GST rounding.');
+  $quantity = array_sum(array_column($items, 'qty'));
+  $allocated = 0;
+  $last = count($items) - 1;
+  foreach ($items as $i => &$item) {
+    $amount = $i === $last ? round($subtotal - $allocated, 2) : round($subtotal * $item['qty'] / $quantity, 2);
+    $item['amount'] = $amount;
+    $item['rate'] = round($amount / $item['qty'], 2);
+    $allocated += $amount;
+  }
+  unset($item);
+  return ['subtotal' => $subtotal, 'taxable' => $subtotal, 'cgst' => $cgst, 'sgst' => $sgst, 'igst' => $igst, 'grand' => $total, 'tax_total' => round($cgst + $sgst + $igst, 2)];
+}
 function amountWords($number): string
 {
   $n = (int) round($number);
@@ -59,7 +86,8 @@ function amountWords($number): string
   $a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
   $t = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
   $two = function ($x) use ($a, $t) {
-    return $x < 20 ? $a[$x] : $t[intdiv($x, 10)] . ($x % 10 ? ' ' . $a[$x % 10] : ''); };
+    return $x < 20 ? $a[$x] : $t[intdiv($x, 10)] . ($x % 10 ? ' ' . $a[$x % 10] : '');
+  };
   $parts = [];
   foreach ([[10000000, 'Crore'], [100000, 'Lakh'], [1000, 'Thousand'], [100, 'Hundred']] as [$v, $label])
     if ($n >= $v) {

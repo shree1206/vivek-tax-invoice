@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 require_once __DIR__ . '/includes/functions.php';
 $co = company($pdo);
 $editId = (int) ($_GET['edit'] ?? 0);
@@ -64,11 +64,13 @@ if ($editId) {
                             id="bill_to" placeholder="Customer / business name" required
                             value="<?= h($initial['bill_to'] ?? '') ?>"></label><label class="field">Customer phone /
                         WhatsApp <input name="customer_phone" id="customer_phone" placeholder="10-digit mobile (India)"
-                            value="<?= h($initial['customer_phone'] ?? '') ?>"></label><label class="field">Customer GSTIN
+                            value="<?= h($initial['customer_phone'] ?? '') ?>"></label><label class="field">Customer
+                        GSTIN
                         <input name="customer_gstin" maxlength="15"
                             value="<?= h($initial['customer_gstin'] ?? '') ?>"></label><label class="field">Invoice date
                         <input type="date" name="invoice_date" required
-                            value="<?= h($initial['invoice_date'] ?? date('Y-m-d')) ?>"></label><label class="field">Bill
+                            value="<?= h($initial['invoice_date'] ?? date('Y-m-d')) ?>"></label><label
+                        class="field">Bill
                         number <input value="<?= h($initial['bill_no'] ?? 'Generated automatically on save') ?>"
                             readonly></label><label class="field span-2">Customer address <input name="customer_address"
                             value="<?= h($initial['customer_address'] ?? '') ?>"
@@ -80,7 +82,7 @@ if ($editId) {
                 <div class="panel-title">
                     <div><span class="step">02</span>
                         <h2>Items / services</h2>
-                    </div><button type="button" class="btn btn-primary" id="addRow">＋ Add item</button>
+                    </div><button type="button" class="btn btn-primary" id="addRow">ï¼‹ Add item</button>
                 </div>
                 <div class="table-wrap">
                     <table class="items-table">
@@ -90,15 +92,16 @@ if ($editId) {
                                 <th>Description</th>
                                 <th>Unit</th>
                                 <th>Qty.</th>
-                                <th>Rate (₹)</th>
-                                <th>Amount (₹)</th>
+                                <th>Rate (â‚¹)</th>
+                                <th>Amount (â‚¹)</th>
                                 <th></th>
                             </tr>
                         </thead>
                         <tbody id="itemsBody"></tbody>
                     </table>
                 </div>
-                <p class="hint">Enter the final customer price per item, including GST. Amount = Quantity � Rate; GST is extracted from this amount.</p>
+                <p class="hint">Enter the final invoice amount below. Subtotal and unit rates are calculated from it.
+                </p>
             </section>
             <section class="panel">
                 <div class="panel-title">
@@ -112,12 +115,10 @@ if ($editId) {
                             <option value="12">12%</option>
                             <option value="18" selected>18%</option>
                             <option value="28">28%</option>
-                        </select></label><label class="field">Tax calculation<select id="taxMode" name="tax_mode">
-                            <option value="exclusive">GST added to item amount (exclusive)</option>
-                            <option value="inclusive" selected>GST included in item amount (inclusive)</option>
-                        </select></label><label class="field">Supply type<select id="taxType" name="tax_type">
-                            <option value="intra">Within state – CGST + SGST</option>
-                            <option value="inter">Outside state – IGST</option>
+                        </select></label><input type="hidden" id="taxMode" name="tax_mode" value="exclusive"><label
+                        class="field">Supply type<select id="taxType" name="tax_type">
+                            <option value="intra">Within state â€“ CGST + SGST</option>
+                            <option value="inter">Outside state â€“ IGST</option>
                         </select></label><label class="field">GST rounding<select id="roundingMode"
                             name="rounding_mode">
                             <option value="up">Round each tax component up</option>
@@ -131,26 +132,36 @@ if ($editId) {
                             Confirm statutory rounding and tax treatment with your accountant.</p>
                     </div>
                     <div class="totals-card">
-                        <div class="total-line"><span>Subtotal</span><b id="subtotalView">₹0.00</b></div>
-                        <div class="total-line"><span>Taxable value</span><b id="taxableView">₹0.00</b></div>
+                        <div class="total-line"><span>Subtotal</span><b id="subtotalView">â‚¹0.00</b></div>
+                        <div class="total-line"><span>Taxable value</span><b id="taxableView">â‚¹0.00</b></div>
                         <div class="total-line"><span>CGST <small id="halfRate">(9%)</small></span><b
-                                id="cgstView">₹0.00</b></div>
+                                id="cgstView">â‚¹0.00</b></div>
                         <div class="total-line"><span>SGST <small id="halfRate2">(9%)</small></span><b
-                                id="sgstView">₹0.00</b></div>
-                        <div class="total-line"><span>IGST</span><b id="igstView">₹0.00</b></div>
-                        <div class="total-line grand"><span>Grand total</span><b id="grandView">₹0.00</b></div>
+                                id="sgstView">â‚¹0.00</b></div>
+                        <div class="total-line"><span>IGST</span><b id="igstView">â‚¹0.00</b></div>
+                        <label class="total-line grand"><span>Grand total (Rs.)</span><input style="width: 100%;
+        border: 1px solid #dfe4ed;
+        border-radius: 8px;
+        padding: 12px 4px;
+
+        color: var(--ink);
+        outline: none;
+        background: #fff;" id="grandInput"
+                                type="number" min="0" step="0.01" placeholder="Enter final amount" required
+                                value="<?= h($initial['grand_total'] ?? '') ?>"></label>
                         <div class="total-words" id="wordsView">Zero Rupees Only</div>
                     </div>
                 </div>
             </section>
             <div class="form-footer"><span class="muted">Invoice number is allocated securely when saved.</span>
                 <div><button type="reset" class="btn btn-light" id="resetBtn">Clear</button><button type="submit"
-                        class="btn btn-primary" id="saveBtn"><?= $editId ? 'Update invoice' : 'Save invoice' ?></button></div>
+                        class="btn btn-primary" id="saveBtn"><?= $editId ? 'Update invoice' : 'Save invoice' ?></button>
+                </div>
             </div>
             <div id="message" class="message" role="status"></div>
         </form>
     </main>
-    <footer class="footer"><?= h($co['business_name']) ?> · Billing & Accounts</footer>
+    <footer class="footer"><?= h($co['business_name']) ?> Â· Billing & Accounts</footer>
     <script>window.INVOICE_INITIAL = <?= json_encode($initial, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;</script>
     <script src="assets/js/app.js"></script>
 </body>

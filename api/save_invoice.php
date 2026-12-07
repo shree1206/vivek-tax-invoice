@@ -39,6 +39,10 @@ try {
         $taxType
     );
 
+    if (isset($d['final_total']) && $d['final_total'] !== '') {
+        $tot = calculateInvoiceFromTotal($items, (float) $d['final_total'], $rate, $round, $taxType);
+        $mode = 'exclusive';
+    }
     $pdo->beginTransaction();
     $pdo->exec("
         INSERT IGNORE INTO invoice_sequences (id, last_number)
