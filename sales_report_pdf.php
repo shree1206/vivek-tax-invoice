@@ -3,8 +3,9 @@
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/vendor/autoload.php';
 
-use Dompdf\Dompdf;
-use Dompdf\Options;
+use Mpdf\Mpdf;
+use Mpdf\Config\ConfigVariables;
+use Mpdf\Config\FontVariables;
 
 // Date filters
 $from = $_GET['from'] ?? date('Y-m-01');
@@ -55,6 +56,44 @@ function displayDate($date)
     return date('d-m-Y', strtotime($date));
 }
 
+// Get default mPDF font directories
+$defaultConfig = (new ConfigVariables())->getDefaults();
+$defaultFontConfig = (new FontVariables())->getDefaults();
+
+// Register custom Hindi font
+$fontDirs = $defaultConfig['fontDir'];
+
+$fontData = $defaultFontConfig['fontdata'];
+
+$fontData['notosansdevanagari'] = [
+    'R' => 'NotoSansDevanagari-Regular.ttf',
+    'B' => 'NotoSansDevanagari-Bold.ttf',
+];
+
+// Create mPDF instance
+$mpdf = new Mpdf([
+    'mode' => 'utf-8',
+    'format' => 'A4',
+    'orientation' => 'P',
+
+    'margin_left' => 15,
+    'margin_right' => 15,
+    'margin_top' => 15,
+    'margin_bottom' => 15,
+
+    'fontDir' => array_merge($fontDirs, [
+        __DIR__ . '/fonts'
+    ]),
+
+    'fontdata' => $fontData,
+
+    'default_font' => 'notosansdevanagari',
+]);
+
+// Enable Hindi language and script handling
+$mpdf->autoScriptToLang = true;
+$mpdf->autoLangToFont = true;
+
 // PDF HTML
 $html = '
 <!DOCTYPE html>
@@ -63,15 +102,19 @@ $html = '
 <meta charset="UTF-8">
 
 <style>
-    @page {
-        size: A4 portrait;
-        margin: 20px;
-    }
 
     body {
-        font-family: DejaVu Sans, sans-serif;
+        font-family: notosansdevanagari, sans-serif;
         font-size: 11px;
         color: #222;
+    }
+
+    .hindi-heading {
+        font-family: notosansdevanagari;
+        font-size: 10px;
+        font-weight: bold;
+        text-align: center;
+        margin-bottom: 12px;
     }
 
     .invoice-header {
@@ -79,7 +122,6 @@ $html = '
         padding: 8px 10px;
         text-align: center;
         margin-bottom: 18px;
-        position: relative;
     }
 
     .top-info {
@@ -103,6 +145,7 @@ $html = '
     }
 
     .company-name {
+        font-family: sans-serif;
         font-size: 31px;
         font-weight: bold;
         margin: 8px 0;
@@ -110,12 +153,14 @@ $html = '
     }
 
     .company-address {
+        font-family: sans-serif;
         font-size: 17px;
         font-weight: bold;
         margin-bottom: 12px;
     }
 
     .dealer-line {
+        font-family: sans-serif;
         border-top: 3px solid #222;
         padding-top: 10px;
         font-size: 17px;
@@ -123,6 +168,7 @@ $html = '
     }
 
     .report-title {
+        font-family: sans-serif;
         font-size: 17px;
         font-weight: bold;
         text-align: center;
@@ -185,6 +231,10 @@ $html = '
 
 <div class="invoice-header">
 
+    <div class="hindi-heading" lang="hi">
+        श्री दाऊजी सदा सहाय करें
+    </div>
+
     <table class="top-info">
         <tr>
             <td align="left">
@@ -239,6 +289,7 @@ $html = '
 <tbody>
 ';
 
+// Invoice records
 if (count($invoices) > 0) {
 
     foreach ($invoices as $row) {
@@ -305,23 +356,13 @@ $html .= '
 </html>
 ';
 
-// Dompdf configuration
-$options = new Options();
-$options->set('isRemoteEnabled', false);
-$options->set('defaultFont', 'DejaVu Sans');
-
-$dompdf = new Dompdf($options);
-
-$dompdf->loadHtml($html);
-
-$dompdf->setPaper('A4', 'portrait');
-
-$dompdf->render();
+// Generate PDF
+$mpdf->WriteHTML($html);
 
 // Download PDF
-$dompdf->stream(
+$mpdf->Output(
     'vivek-sales-report-' . $from . '-' . $to . '.pdf',
-    ['Attachment' => true]
+    \Mpdf\Output\Destination::DOWNLOAD
 );
 
 exit;
