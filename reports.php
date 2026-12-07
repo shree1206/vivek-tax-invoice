@@ -1,4 +1,7 @@
-<?php require_once __DIR__ . '/includes/functions.php';
+<?php
+require_once __DIR__ . '/includes/auth.php';
+requireLogin();
+require_once __DIR__ . '/includes/functions.php';
 $co = company($pdo);
 $from = $_GET['from'] ?? date('Y-m-01');
 $to = $_GET['to'] ?? date('Y-m-t');
@@ -28,7 +31,27 @@ $max = max([1, ...array_map(fn($x) => (float) $x['sales'], $months)]); ?>
         <div><strong><?= h($co['business_name']) ?></strong><span>Sales & GST reports</span></div>
         <nav class="top-actions nav-links"><a class="btn btn-light" href="index.php">New invoice</a><a
                 class="btn btn-light" href="invoices.php">Invoices</a><a class="btn btn-light"
-                href="customers.php">Customers</a><a class="btn btn-light" href="settings.php">Settings</a></nav>
+                href="customers.php">Customers</a><a class="btn btn-light" href="settings.php">Settings</a>
+            <?php if (isLoggedIn()): ?>
+
+                <?php
+                if (empty($_SESSION['logout_csrf'])) {
+                    $_SESSION['logout_csrf'] = bin2hex(random_bytes(32));
+                }
+                ?>
+
+                <form method="POST" action="logout.php" style="display:inline">
+
+                    <input type="hidden" name="csrf_token" value="<?= h($_SESSION['logout_csrf']) ?>">
+
+                    <button type="submit" class="btn btn-light">
+                        Logout
+                    </button>
+
+                </form>
+
+            <?php endif; ?>
+        </nav>
     </header>
     <main class="container">
         <section class="page-heading">

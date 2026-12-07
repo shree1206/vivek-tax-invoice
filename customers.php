@@ -1,4 +1,7 @@
-<?php require_once __DIR__ . '/includes/functions.php';
+<?php
+require_once __DIR__ . '/includes/auth.php';
+requireLogin();
+require_once __DIR__ . '/includes/functions.php';
 $co = company($pdo);
 $rows = $pdo->query("SELECT c.*,COALESCE((SELECT SUM(i.grand_total) FROM invoices i WHERE i.customer_id=c.id),0) sales,COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.customer_id=c.id),0) received FROM customers c ORDER BY c.name")->fetchAll(); ?>
 <!DOCTYPE html>
@@ -16,7 +19,27 @@ $rows = $pdo->query("SELECT c.*,COALESCE((SELECT SUM(i.grand_total) FROM invoice
         <div><strong><?= h($co['business_name']) ?></strong><span>Customers & ledger</span></div>
         <nav class="top-actions nav-links"><a class="btn btn-light" href="index.php">New invoice</a><a
                 class="btn btn-light" href="invoices.php">Invoices</a><a class="btn btn-light"
-                href="reports.php">Reports</a><a class="btn btn-light" href="settings.php">Settings</a></nav>
+                href="reports.php">Reports</a><a class="btn btn-light" href="settings.php">Settings</a>
+            <?php if (isLoggedIn()): ?>
+
+                <?php
+                if (empty($_SESSION['logout_csrf'])) {
+                    $_SESSION['logout_csrf'] = bin2hex(random_bytes(32));
+                }
+                ?>
+
+                <form method="POST" action="logout.php" style="display:inline">
+
+                    <input type="hidden" name="csrf_token" value="<?= h($_SESSION['logout_csrf']) ?>">
+
+                    <button type="submit" class="btn btn-light">
+                        Logout
+                    </button>
+
+                </form>
+
+            <?php endif; ?>
+        </nav>
     </header>
     <main class="container">
         <section class="page-heading">

@@ -1,4 +1,6 @@
 ﻿<?php
+require_once __DIR__ . '/includes/auth.php';
+requireLogin();
 require_once __DIR__ . '/includes/functions.php';
 $co = company($pdo);
 $editId = (int) ($_GET['edit'] ?? 0);
@@ -32,7 +34,27 @@ if ($editId) {
         <nav class="top-actions nav-links"><a href="index.php" class="btn btn-light">New invoice</a><a
                 href="invoices.php" class="btn btn-light">Invoices</a><a href="reports.php"
                 class="btn btn-light">Reports</a><a href="customers.php" class="btn btn-light">Customers</a><a
-                href="settings.php" class="btn btn-light">Settings</a></nav>
+                href="settings.php" class="btn btn-light">Settings</a>
+            <?php if (isLoggedIn()): ?>
+
+                <?php
+                if (empty($_SESSION['logout_csrf'])) {
+                    $_SESSION['logout_csrf'] = bin2hex(random_bytes(32));
+                }
+                ?>
+
+                <form method="POST" action="logout.php" style="display:inline">
+
+                    <input type="hidden" name="csrf_token" value="<?= h($_SESSION['logout_csrf']) ?>">
+
+                    <button type="submit" class="btn btn-light">
+                        Logout
+                    </button>
+
+                </form>
+
+            <?php endif; ?>
+        </nav>
     </header>
     <main class="container">
         <section class="page-heading">
@@ -146,8 +168,7 @@ if ($editId) {
 
         color: var(--ink);
         outline: none;
-        background: #fff;" id="grandInput"
-                                type="number" min="0" step="0.01" placeholder="Enter final amount" required
+        background: #fff;" id="grandInput" type="number" min="0" step="0.01" placeholder="Enter final amount" required
                                 value="<?= h($initial['grand_total'] ?? '') ?>"></label>
                         <div class="total-words" id="wordsView">Zero Rupees Only</div>
                     </div>

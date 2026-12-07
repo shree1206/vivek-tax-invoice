@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/includes/auth.php';
+requireLogin();
 require_once __DIR__ . '/includes/functions.php';
 $id = (int) ($_GET['id'] ?? 0);
 $q = $pdo->prepare('SELECT * FROM invoices WHERE id=?');
@@ -39,7 +41,27 @@ $waLink = !empty($waNumber) ? $wa : $waGeneric;
     <div class="print-actions"><a href="invoices.php">← Invoice history</a>
         <div><a class="wa-action" href="<?= h($waLink) ?>" target="_blank" rel="noopener">Share on WhatsApp</a> <a
                 href="index.php?edit=<?= $id ?>">Edit invoice</a> <button onclick="window.print()">Print / Save
-                PDF</button></div>
+                PDF</button>
+            <?php if (isLoggedIn()): ?>
+
+                <?php
+                if (empty($_SESSION['logout_csrf'])) {
+                    $_SESSION['logout_csrf'] = bin2hex(random_bytes(32));
+                }
+                ?>
+
+                <form method="POST" action="logout.php" style="display:inline">
+
+                    <input type="hidden" name="csrf_token" value="<?= h($_SESSION['logout_csrf']) ?>">
+
+                    <button type="submit" class="btn btn-light">
+                        Logout
+                    </button>
+
+                </form>
+
+            <?php endif; ?>
+        </div>
     </div>
     <main class="invoice">
         <header class="inv-header">

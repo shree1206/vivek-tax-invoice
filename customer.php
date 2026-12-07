@@ -1,4 +1,6 @@
-<?php require_once __DIR__ . '/includes/functions.php';
+<?php require_once __DIR__ . '/includes/auth.php';
+requireLogin();
+require_once __DIR__ . '/includes/functions.php';
 $id = (int) ($_GET['id'] ?? 0);
 $q = $pdo->prepare('SELECT * FROM customers WHERE id=?');
 $q->execute([$id]);
@@ -31,7 +33,27 @@ $co = company($pdo); ?>
     <header class="topbar"><a class="brand-mark" href="index.php">VE</a>
         <div><strong><?= h($co['business_name']) ?></strong><span>Customer ledger</span></div>
         <nav class="top-actions nav-links"><a class="btn btn-light" href="customers.php">All customers</a><a
-                class="btn btn-light" href="index.php">New invoice</a></nav>
+                class="btn btn-light" href="index.php">New invoice</a>
+            <?php if (isLoggedIn()): ?>
+
+                <?php
+                if (empty($_SESSION['logout_csrf'])) {
+                    $_SESSION['logout_csrf'] = bin2hex(random_bytes(32));
+                }
+                ?>
+
+                <form method="POST" action="logout.php" style="display:inline">
+
+                    <input type="hidden" name="csrf_token" value="<?= h($_SESSION['logout_csrf']) ?>">
+
+                    <button type="submit" class="btn btn-light">
+                        Logout
+                    </button>
+
+                </form>
+
+            <?php endif; ?>
+        </nav>
     </header>
     <main class="container">
         <section class="page-heading">
@@ -62,9 +84,9 @@ $co = company($pdo); ?>
                                 <option value="<?= $inv['id'] ?>"><?= h($inv['bill_no']) ?> · Due ₹<?= money($due) ?></option>
                             <?php endif; endforeach; ?>
                     </select></label><label class="field">Payment date<input type="date" name="payment_date"
-                        value="<?= date('Y-m-d') ?>" required></label><label class="field">Amount (₹)<input type="number"
-                        name="amount" step="0.01" min="0.01" required></label><label class="field">Payment method<select
-                        name="method">
+                        value="<?= date('Y-m-d') ?>" required></label><label class="field">Amount (₹)<input
+                        type="number" name="amount" step="0.01" min="0.01" required></label><label class="field">Payment
+                    method<select name="method">
                         <option>Cash</option>
                         <option>UPI</option>
                         <option>Bank Transfer</option>

@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/../includes/auth.php';
+requireApiLogin();
 require_once __DIR__ . '/../includes/functions.php';
 try {
     $d = jsonInput();

@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/includes/auth.php';
+requireLogin();
 require_once __DIR__ . '/includes/functions.php';
 
 // Pagination settings
@@ -147,6 +149,26 @@ function paginationUrl($page)
             <a class="btn btn-light" href="customers.php">Customers</a>
 
             <a class="btn btn-light" href="settings.php">Settings</a>
+
+            <?php if (isLoggedIn()): ?>
+
+                <?php
+                if (empty($_SESSION['logout_csrf'])) {
+                    $_SESSION['logout_csrf'] = bin2hex(random_bytes(32));
+                }
+                ?>
+
+                <form method="POST" action="logout.php" style="display:inline">
+
+                    <input type="hidden" name="csrf_token" value="<?= h($_SESSION['logout_csrf']) ?>">
+
+                    <button type="submit" class="btn btn-light">
+                        Logout
+                    </button>
+
+                </form>
+
+            <?php endif; ?>
 
         </nav>
 
