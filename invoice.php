@@ -74,15 +74,15 @@ $waLink = !empty($waNumber) ? $wa : $waGeneric;
         </header>
         <section class="inv-meta">
             <div><b>Bill No.:</b> <?= h($inv['bill_no']) ?>
-                <p><b>Bill To:</b> <?= h($inv['bill_to']) ?></p>
-                <p><b>GSTIN No.:</b> <?= h($inv['customer_gstin'] ?: '—') ?></p>
-                <p><b>Address:</b> <?= h($inv['customer_address'] ?: '—') ?></p>
+                <p><b>Bill To:</b> <?= ($inv['bill_to'] == 'N/A') ? ':....................' : h($inv['bill_to']) ?></p>
+                <p><b>Address:</b> <?= h($inv['customer_address'] ?: '....................') ?></p>
+                <p><b>GSTIN No.:</b> <?= h($inv['customer_gstin'] ?: '....................') ?></p>
             </div>
             <div>
+                <p><b>Bill No.</b> ....................</p>
                 <p><b>Date:</b> <?= h(date('d-m-Y', strtotime($inv['invoice_date']))) ?></p>
-                <p><b>State Code:</b> <?= h($co['state_code']) ?></p>
-                <p><b>Place of Supply:</b> <?= h($inv['place_of_supply'] ?: '—') ?></p>
-                <p><b>Customer Mobile:</b> <?= h($inv['customer_phone'] ?: '—') ?></p>
+                <p><b>State:</b> <?= h($inv['place_of_supply'] ?: '—') ?><b> Code:</b> <?= h($co['state_code']) ?></p>
+                <p><b>Customer Mobile:</b> <?= h($inv['customer_phone'] ?: '....................') ?></p>
             </div>
         </section>
         <table class="inv-items">

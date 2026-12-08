@@ -98,7 +98,7 @@ if ($editId) {
                             value="<?= h($initial['customer_address'] ?? '') ?>"
                             placeholder="Customer address"></label><label class="field">Place of supply <input
                             name="place_of_supply"
-                            value="<?= h($initial['place_of_supply'] ?? 'Uttar Pradesh (09)') ?>"></label></div>
+                            value="<?= h($initial['place_of_supply'] ?? 'Uttar Pradesh') ?>"></label></div>
             </section>
             <section class="panel">
                 <div class="panel-title">

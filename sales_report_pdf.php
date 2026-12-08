@@ -24,10 +24,10 @@ if (!$isValidDate($from) || !$isValidDate($to) || $from > $to) {
 }
 
 // Fetch invoices
-$sql = "SELECT bill_no, invoice_date, taxable, cgst, sgst, grand_total
+$sql = "SELECT bill_no, invoice_date, taxable, cgst, sgst, grand_total, customer_gstin
         FROM invoices
         WHERE invoice_date BETWEEN ? AND ?
-        ORDER BY invoice_date, bill_no";
+        ORDER BY CAST(bill_no AS UNSIGNED) ASC";
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute([$from, $to]);
@@ -121,9 +121,9 @@ $html = '
 
     .invoice-header {
         border: 3px solid #222;
-        padding: 8px 10px;
+        padding: 4px 5px;
         text-align: center;
-        margin-bottom: 18px;
+        margin-bottom: 14px;
     }
 
     .top-info {
@@ -138,17 +138,14 @@ $html = '
     }
 
     .tax-title {
-        background: #222;
-        color: white;
         padding: 7px 15px;
         font-size: 13px;
         font-weight: bold;
-        text-align: center;
     }
 
     .company-name {
         font-family: sans-serif;
-        font-size: 31px;
+        font-size: 25px;
         font-weight: bold;
         margin: 8px 0;
         letter-spacing: 1px;
@@ -156,7 +153,7 @@ $html = '
 
     .company-address {
         font-family: sans-serif;
-        font-size: 17px;
+        font-size: 14px;
         font-weight: bold;
         margin-bottom: 12px;
     }
@@ -165,7 +162,7 @@ $html = '
         font-family: sans-serif;
         border-top: 3px solid #222;
         padding-top: 10px;
-        font-size: 17px;
+        font-size: 14px;
         font-weight: bold;
     }
 
@@ -243,7 +240,7 @@ $html = '
                 GSTIN : 09ABXPC8485D1Z3
             </td>
 
-            <td align="center">
+            <td>
                 <span class="tax-title">TAX INVOICE</span>
             </td>
 
@@ -262,7 +259,7 @@ $html = '
     </div>
 
     <div class="dealer-line">
-        Authorised Exclusive Dealers : Plasto Tank &amp; Furniture
+        Authorised Dealers : R C Plasto Tank &amp; Pipes Pvt. Ltd.
     </div>
 
 </div>
@@ -281,6 +278,7 @@ $html = '
 <tr>
     <th width="12%">Bill No.</th>
     <th width="15%">Date</th>
+    <th width="17%">GST NO.</th>
     <th width="17%">Taxable Value</th>
     <th width="14%">CGST</th>
     <th width="14%">SGST</th>
@@ -305,6 +303,10 @@ if (count($invoices) > 0) {
             '</td>
 
             <td class="text-right">' .
+            e($row['customer_gstin']) .
+            '</td>
+
+            <td class="text-right">' .
             money($row['taxable']) .
             '</td>
 
@@ -325,15 +327,15 @@ if (count($invoices) > 0) {
     // Grand totals
     $html .= '
     <tr class="total-row">
-        <td colspan="2" class="text-center">TOTAL</td>
+        <td colspan="3" class="text-center"><b>TOTAL</b></td>
 
-        <td class="text-right">' . money($totalTaxable) . '</td>
+        <td class="text-right"><b>' . money($totalTaxable) . '</b></td>
 
-        <td class="text-right">' . money($totalCGST) . '</td>
+        <td class="text-right"><b>' . money($totalCGST) . '</b></td>
 
-        <td class="text-right">' . money($totalSGST) . '</td>
+        <td class="text-right"><b>' . money($totalSGST) . '</b></td>
 
-        <td class="text-right">' . money($totalGrand) . '</td>
+        <td class="text-right"><b>' . money($totalGrand) . '</b></td>
     </tr>';
 
 } else {
