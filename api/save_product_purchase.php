@@ -5,12 +5,12 @@ require_once __DIR__ . '/../includes/functions.php';
 
 try {
     $d = jsonInput();
-    $productId = (int)($d['product_id'] ?? 0);
+    $productId = (int) ($d['product_id'] ?? 0);
     $date = trim($d['purchase_date'] ?? '');
-    $qty = (float)($d['quantity'] ?? 0);
-    $paid = (float)($d['amount_paid'] ?? 0);
+    $qty = (float) ($d['quantity'] ?? 0);
+    $paid = (float) ($d['amount_paid'] ?? 0);
     $method = $d['payment_method'] ?? 'Cash';
-    $methods = ['Cash','UPI','Bank Transfer','Cheque','Other'];
+    $methods = ['Cash', 'UPI', 'Bank Transfer', 'Cheque', 'Other'];
 
     if ($productId <= 0 || $qty <= 0 || !is_finite($qty)) {
         throw new RuntimeException('Select a product and enter a valid quantity.');
@@ -34,28 +34,56 @@ try {
     }
 
     // Recalculate on the server from the saved product master values.
-    $deduction = (float)$product['deduction_pct'];
-    $divisor = (100 - $deduction) / 100;
-    if ($divisor <= 0) throw new RuntimeException('Invalid product deduction rate.');
-    $net = (float)$product['net_rate'];
+    $deduction = (float) $product['deduction_pct'];
+    $mode = $product['calculation_mode'] ?? 'deduction';
+    $addition = (float) ($product['deduction_amount'] ?? 0);
+    $divisor = $mode === 'addition' ? 1.0 : (100 - $deduction) / 100;
+    if ($divisor <= 0)
+        throw new RuntimeException('Invalid product deduction rate.');
+    $net = (float) $product['net_rate'];
     // Keep the same 4-decimal truncation policy as Product Master.
     $truncate4 = static fn(float $value): float => floor(($value + 1e-10) * 10000) / 10000;
-    $adjusted = $truncate4($net / $divisor);
-    $gst = (float)$product['gst_rate'];
+    $adjusted = $mode === 'addition' ? $truncate4($net + $addition) : $truncate4($net / $divisor);
+    $gst = (float) $product['gst_rate'];
     $final = $truncate4($adjusted * (1 + $gst / 100));
-    $total = round($final * $qty, 2);
+    // For Simple addition products, Product Master stores a quantity multiplier.
+    // Use its GST-inclusive Total final rate as the purchase unit rate.
+    $productQuantity = $mode === 'addition' ? (float) ($product['product_quantity'] ?? 1) : 1.0;
+    if (!is_finite($productQuantity) || $productQuantity <= 0) {
+        throw new RuntimeException('Invalid product quantity multiplier in Product Master.');
+    }
+    $purchaseUnitRate = $mode === 'addition'
+        ? (float) ($product['total_final_rate'] ?? 0)
+        : $final;
+    if ($mode === 'addition' && $purchaseUnitRate <= 0) {
+        $purchaseUnitRate = $truncate4($final * $productQuantity);
+    }
+    $total = round($purchaseUnitRate * $qty, 2);
 
     $stmt = $pdo->prepare("INSERT INTO product_purchases
-        (product_id,purchase_date,product_name_snapshot,quantity,net_rate,deduction_pct,divisor,adjusted_rate,gst_rate,final_rate,total_amount,amount_paid,payment_method,reference_no,notes)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+        (product_id,purchase_date,product_name_snapshot,quantity,net_rate,deduction_pct,deduction_amount,calculation_mode,divisor,adjusted_rate,gst_rate,final_rate,total_amount,amount_paid,payment_method,reference_no,notes)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     $stmt->execute([
-        $productId,$date,$product['product_name'],$qty,$net,$deduction,$divisor,
-        $adjusted,$gst,$final,$total,$paid,$method,
+        $productId,
+        $date,
+        $product['product_name'],
+        $qty,
+        $net,
+        $deduction,
+        $addition,
+        $mode,
+        $divisor,
+        $adjusted,
+        $gst,
+        $final,
+        $total,
+        $paid,
+        $method,
         trim($d['reference_no'] ?? '') ?: null,
         trim($d['notes'] ?? '') ?: null
     ]);
 
-    jsonOut(['success'=>true,'message'=>'Product purchase saved successfully.','purchase_id'=>(int)$pdo->lastInsertId(),'total_amount'=>$total,'balance'=>round($total-$paid,2)]);
+    jsonOut(['success' => true, 'message' => 'Product purchase saved successfully.', 'purchase_id' => (int) $pdo->lastInsertId(), 'total_amount' => $total, 'balance' => round($total - $paid, 2)]);
 } catch (Throwable $e) {
-    jsonOut(['success'=>false,'message'=>$e instanceof PDOException ? 'Database error while saving purchase. Run product_purchase_setup.sql first.' : $e->getMessage()],400);
+    jsonOut(['success' => false, 'message' => $e instanceof PDOException ? 'Database error while saving purchase. Run product_purchase_setup.sql first.' : $e->getMessage()], 400);
 }

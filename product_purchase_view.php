@@ -16,7 +16,8 @@ $balance = (float)$p['total_amount'] - (float)$p['amount_paid'];
 <section class="panel"><div class="form-grid">
 <div><small class="muted">Quantity</small><h2><?= h($p['quantity']) ?></h2></div>
 <div><small class="muted">Net rate</small><h2>₹ <?= h($p['net_rate']) ?></h2></div>
-<div><small class="muted">Deduction</small><h2><?= h($p['deduction_pct']) ?>%</h2></div>
+<div><small class="muted">Calculation mode</small><h2><?= ($p['calculation_mode'] ?? 'deduction') === 'addition' ? 'Simple addition' : 'Percentage deduction' ?></h2></div>
+<div><small class="muted">Deduction / Addition</small><h2><?= ($p['calculation_mode'] ?? 'deduction') === 'addition' ? '₹ '.h($p['deduction_amount'] ?? '0.0000') : h($p['deduction_pct']).'%' ?></h2></div>
 <div><small class="muted">Divisor</small><h2><?= h($p['divisor']) ?></h2></div>
 <div><small class="muted">Adjusted rate</small><h2>₹ <?= number_format((float)$p['adjusted_rate'], 4, '.', ',') ?></h2></div>
 <div><small class="muted">GST</small><h2><?= h($p['gst_rate']) ?>%</h2></div>
