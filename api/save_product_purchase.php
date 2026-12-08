@@ -1,0 +1,61 @@
+<?php
+require_once __DIR__ . '/../includes/auth.php';
+requireApiLogin();
+require_once __DIR__ . '/../includes/functions.php';
+
+try {
+    $d = jsonInput();
+    $productId = (int)($d['product_id'] ?? 0);
+    $date = trim($d['purchase_date'] ?? '');
+    $qty = (float)($d['quantity'] ?? 0);
+    $paid = (float)($d['amount_paid'] ?? 0);
+    $method = $d['payment_method'] ?? 'Cash';
+    $methods = ['Cash','UPI','Bank Transfer','Cheque','Other'];
+
+    if ($productId <= 0 || $qty <= 0 || !is_finite($qty)) {
+        throw new RuntimeException('Select a product and enter a valid quantity.');
+    }
+    if (!in_array($method, $methods, true)) {
+        throw new RuntimeException('Invalid payment method.');
+    }
+    if (!is_finite($paid) || $paid < 0 || round($paid, 2) != $paid) {
+        throw new RuntimeException('Enter a valid amount paid.');
+    }
+    $dt = DateTime::createFromFormat('Y-m-d', $date);
+    if (!$dt || $dt->format('Y-m-d') !== $date) {
+        throw new RuntimeException('Invalid purchase date.');
+    }
+
+    $stmt = $pdo->prepare("SELECT * FROM products WHERE id=? AND is_active=1");
+    $stmt->execute([$productId]);
+    $product = $stmt->fetch();
+    if (!$product) {
+        throw new RuntimeException('Selected product was not found or is inactive.');
+    }
+
+    // Recalculate on the server from the saved product master values.
+    $deduction = (float)$product['deduction_pct'];
+    $divisor = (100 - $deduction) / 100;
+    if ($divisor <= 0) throw new RuntimeException('Invalid product deduction rate.');
+    $net = (float)$product['net_rate'];
+    // Keep the same 4-decimal truncation policy as Product Master.
+    $truncate4 = static fn(float $value): float => floor(($value + 1e-10) * 10000) / 10000;
+    $adjusted = $truncate4($net / $divisor);
+    $gst = (float)$product['gst_rate'];
+    $final = $truncate4($adjusted * (1 + $gst / 100));
+    $total = round($final * $qty, 2);
+
+    $stmt = $pdo->prepare("INSERT INTO product_purchases
+        (product_id,purchase_date,product_name_snapshot,quantity,net_rate,deduction_pct,divisor,adjusted_rate,gst_rate,final_rate,total_amount,amount_paid,payment_method,reference_no,notes)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+    $stmt->execute([
+        $productId,$date,$product['product_name'],$qty,$net,$deduction,$divisor,
+        $adjusted,$gst,$final,$total,$paid,$method,
+        trim($d['reference_no'] ?? '') ?: null,
+        trim($d['notes'] ?? '') ?: null
+    ]);
+
+    jsonOut(['success'=>true,'message'=>'Product purchase saved successfully.','purchase_id'=>(int)$pdo->lastInsertId(),'total_amount'=>$total,'balance'=>round($total-$paid,2)]);
+} catch (Throwable $e) {
+    jsonOut(['success'=>false,'message'=>$e instanceof PDOException ? 'Database error while saving purchase. Run product_purchase_setup.sql first.' : $e->getMessage()],400);
+}
