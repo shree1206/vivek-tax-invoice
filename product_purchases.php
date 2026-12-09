@@ -5,25 +5,166 @@ require_once __DIR__ . '/includes/functions.php';
 
 $co = company($pdo);
 
-$activeProductCount = (int) $pdo->query(
-    "SELECT COUNT(*) FROM products WHERE is_active=1"
-)->fetchColumn();
+// Active products count
+$activeProductCount = (int) $pdo->query("
+    SELECT COUNT(*)
+    FROM products
+    WHERE is_active = 1
+")->fetchColumn();
 
-$rows = $pdo->query("
-    SELECT pp.*, p.product_name
+
+// --------------------------------------------------
+// DATE RANGE FILTER
+// --------------------------------------------------
+
+$dateFrom = trim($_GET['date_from'] ?? '');
+$dateTo = trim($_GET['date_to'] ?? '');
+
+$validDate = function ($date) {
+    if ($date === '') {
+        return true;
+    }
+
+    $d = DateTime::createFromFormat('!Y-m-d', $date);
+
+    return $d && $d->format('Y-m-d') === $date;
+};
+
+if (!$validDate($dateFrom)) {
+    $dateFrom = '';
+}
+
+if (!$validDate($dateTo)) {
+    $dateTo = '';
+}
+
+// Correct reversed date range
+if ($dateFrom && $dateTo && $dateFrom > $dateTo) {
+    [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+}
+
+
+// --------------------------------------------------
+// BUILD SQL FILTER
+// --------------------------------------------------
+
+$where = [];
+$params = [];
+
+if ($dateFrom !== '') {
+    $where[] = 'pp.purchase_date >= :date_from';
+    $params[':date_from'] = $dateFrom;
+}
+
+if ($dateTo !== '') {
+    $where[] = 'pp.purchase_date <= :date_to';
+    $params[':date_to'] = $dateTo;
+}
+
+$whereSql = $where
+    ? 'WHERE ' . implode(' AND ', $where)
+    : '';
+
+
+// --------------------------------------------------
+// PAGINATION
+// --------------------------------------------------
+
+$perPage = 25;
+
+$page = max(1, (int) ($_GET['page'] ?? 1));
+
+$countStmt = $pdo->prepare("
+    SELECT COUNT(*)
     FROM product_purchases pp
-    JOIN products p ON p.id=pp.product_id
-    ORDER BY pp.purchase_date DESC, pp.id DESC
-    LIMIT 200
-")->fetchAll();
+    JOIN products p ON p.id = pp.product_id
+    $whereSql
+");
+
+$countStmt->execute($params);
+
+$totalRecords = (int) $countStmt->fetchColumn();
+
+$totalPages = max(1, (int) ceil($totalRecords / $perPage));
+
+$page = min($page, $totalPages);
+
+$offset = ($page - 1) * $perPage;
+
+
+// --------------------------------------------------
+// TOTAL QUANTITY AND TOTAL AMOUNT
+// --------------------------------------------------
+
+$summaryStmt = $pdo->prepare("
+    SELECT
+        COALESCE(SUM(pp.quantity), 0) AS total_quantity,
+        COALESCE(SUM(pp.total_amount), 0) AS total_amount
+    FROM product_purchases pp
+    JOIN products p ON p.id = pp.product_id
+    $whereSql
+");
+
+$summaryStmt->execute($params);
+
+$purchaseSummary = $summaryStmt->fetch(PDO::FETCH_ASSOC);
+
+
+// --------------------------------------------------
+// FETCH CURRENT PAGE PURCHASE RECORDS
+// --------------------------------------------------
+
+$rowsStmt = $pdo->prepare("
+    SELECT
+        pp.*,
+        p.product_name
+    FROM product_purchases pp
+    JOIN products p ON p.id = pp.product_id
+    $whereSql
+    ORDER BY
+        pp.purchase_date DESC,
+        pp.id DESC
+    LIMIT :limit OFFSET :offset
+");
+
+foreach ($params as $key => $value) {
+    $rowsStmt->bindValue($key, $value);
+}
+
+$rowsStmt->bindValue(':limit', $perPage, PDO::PARAM_INT);
+$rowsStmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+
+$rowsStmt->execute();
+
+$rows = $rowsStmt->fetchAll();
+
+
+// --------------------------------------------------
+// PAGINATION URL
+// --------------------------------------------------
+
+$paginationUrl = function ($pageNumber) use ($dateFrom, $dateTo) {
+    return '?' . http_build_query([
+        'date_from' => $dateFrom,
+        'date_to' => $dateTo,
+        'page' => $pageNumber
+    ]);
+};
+
+$startRecord = $totalRecords ? $offset + 1 : 0;
+$endRecord = min($offset + $perPage, $totalRecords);
+
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
+
     <title>Product Purchases | <?= h($co['business_name']) ?></title>
+
     <link rel="stylesheet" href="assets/css/style.css">
 
     <style>
@@ -78,12 +219,73 @@ $rows = $pdo->query("
             color: #788399;
             font-size: 13px;
         }
+
+        .purchase-filter {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: end;
+            margin-bottom: 20px;
+        }
+
+        .purchase-filter .field {
+            flex: 1;
+            min-width: 170px;
+        }
+
+        .purchase-filter-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        .purchase-pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 7px;
+            flex-wrap: wrap;
+            margin-top: 22px;
+        }
+
+        .purchase-total-row {
+            background: #f7f9ff;
+            font-weight: bold;
+        }
+
+        .purchase-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .purchase-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .edit-purchase {
+            cursor: pointer;
+        }
+
+        @media(max-width:600px) {
+            .purchase-filter-actions {
+                width: 100%;
+            }
+        }
     </style>
+
 </head>
 
 <body>
 
     <header class="topbar">
+
         <a class="brand-mark" href="index.php">VE</a>
 
         <div>
@@ -92,6 +294,7 @@ $rows = $pdo->query("
         </div>
 
         <nav class="top-actions nav-links">
+
             <a class="btn btn-light" href="index.php">New invoice</a>
             <a class="btn btn-light" href="products.php">Product master</a>
             <a class="btn btn-light" href="customers.php">Customers</a>
@@ -99,58 +302,98 @@ $rows = $pdo->query("
             <a class="btn btn-light" href="settings.php">Settings</a>
 
             <form method="POST" action="logout.php" style="display:inline">
+
                 <?php
                 if (empty($_SESSION['logout_csrf'])) {
                     $_SESSION['logout_csrf'] = bin2hex(random_bytes(32));
                 }
                 ?>
+
                 <input type="hidden" name="csrf_token"
                     value="<?= h($_SESSION['logout_csrf']) ?>">
-                <button class="btn btn-light" type="submit">Logout</button>
+
+                <button class="btn btn-light" type="submit">
+                    Logout
+                </button>
+
             </form>
+
         </nav>
+
     </header>
+
 
     <main class="container">
 
+        <!-- PAGE HEADING -->
+
         <section class="page-heading">
+
             <div>
+
                 <p class="eyebrow">PURCHASE MANAGEMENT</p>
+
                 <h1>Record product purchase</h1>
+
                 <p class="muted">
                     Choose a saved product, enter quantity and record the total paid to the company.
                 </p>
+
             </div>
+
         </section>
+
+
+        <!-- PURCHASE ENTRY FORM -->
 
         <section class="panel">
 
             <div class="panel-title">
+
                 <div>
                     <span class="step">＋</span>
-                    <h2>New purchase entry</h2>
+                    <h2 id="purchaseFormTitle">New purchase entry</h2>
                 </div>
+
             </div>
 
+
             <?php if (!$activeProductCount): ?>
+
                 <p class="message error">
                     No active products found. Add a product in
                     <a href="products.php">Product master</a> first.
                 </p>
+
             <?php endif; ?>
+
 
             <form id="purchaseForm" class="form-grid">
 
+                <!-- Used only when editing an existing purchase -->
+                <input type="hidden" name="purchase_id" id="purchaseId" value="">
+
+
                 <label class="field">
+
                     Purchase date
-                    <input type="date" name="purchase_date"
-                        value="<?= date('Y-m-d') ?>" required>
+
+                    <input
+                        type="date"
+                        name="purchase_date"
+                        id="purchaseDate"
+                        value="<?= date('Y-m-d') ?>"
+                        required>
+
                 </label>
 
+
                 <label class="field span-2">
+
                     Select product (search by typing)
 
                     <div class="product-search-wrap">
+
                         <input
                             type="text"
                             id="productSearchSelect"
@@ -158,85 +401,137 @@ $rows = $pdo->query("
                             autocomplete="off"
                             required>
 
-                        <div id="productSuggestions"
-                            class="product-suggestions"></div>
+                        <div
+                            id="productSuggestions"
+                            class="product-suggestions">
+                        </div>
+
                     </div>
 
-                    <input type="hidden" name="product_id" id="productId">
+                    <input
+                        type="hidden"
+                        name="product_id"
+                        id="productId">
+
                 </label>
 
+
                 <label class="field">
+
                     Quantity purchased
-                    <input type="number" name="quantity" id="quantity"
-                        min="0.001" step="0.001" value="1" required>
+
+                    <input
+                        type="number"
+                        name="quantity"
+                        id="quantity"
+                        min="0.001"
+                        step="0.001"
+                        value="1"
+                        required>
+
                 </label>
+
 
                 <label class="field">
                     Net rate (₹)
                     <input id="netRate" readonly>
                 </label>
 
+
                 <label class="field">
                     Calculation mode
                     <input id="calculationMode" readonly>
                 </label>
+
 
                 <label class="field">
                     Deduction / Addition
                     <input id="deductionPct" readonly>
                 </label>
 
+
                 <label class="field">
                     GST rate (%)
                     <input id="gstRate" readonly>
                 </label>
+
 
                 <label class="field">
                     Divisor
                     <input id="divisor" readonly>
                 </label>
 
+
                 <label class="field">
                     Adjusted rate (₹)
                     <input id="adjustedRate" readonly>
                 </label>
+
 
                 <label class="field">
                     Final rate incl. GST (₹)
                     <input id="finalRate" readonly>
                 </label>
 
+
                 <label class="field">
                     Total purchase amount (₹)
                     <input id="totalAmount" readonly>
                 </label>
 
-                <label class="field">
-                    Amount paid to company (₹)
-                    <input type="number" name="amount_paid" id="amountPaid"
-                        min="0" step="0.01" value="0" required>
-                </label>
 
                 <label class="field">
+
+                    Amount paid to company (₹)
+
+                    <input
+                        type="number"
+                        name="amount_paid"
+                        id="amountPaid"
+                        min="0"
+                        step="0.01"
+                        value="0"
+                        required>
+
+                </label>
+
+
+                <label class="field">
+
                     Payment method
-                    <select name="payment_method">
+
+                    <select name="payment_method" id="paymentMethod">
+
                         <option>Cash</option>
                         <option>UPI</option>
                         <option>Bank Transfer</option>
                         <option>Cheque</option>
                         <option>Other</option>
+
                     </select>
+
                 </label>
+
 
                 <label class="field">
+
                     Reference / UTR
-                    <input name="reference_no" maxlength="100">
+
+                    <input name="reference_no" id="referenceNo" maxlength="100">
+
                 </label>
 
+
                 <label class="field span-2">
+
                     Notes
-                    <input name="notes" maxlength="255">
+
+                    <input name="notes" id="purchaseNotes" maxlength="255">
+
                 </label>
+
+
+                <!-- PURCHASE SUMMARY -->
 
                 <div class="span-2"
                     style="background:#f7f9ff;border:1px solid #e7edff;border-radius:10px;padding:14px">
@@ -261,39 +556,130 @@ $rows = $pdo->query("
                         </div>
 
                     </div>
+
                 </div>
 
-                <div>
-                    <button class="btn btn-primary" type="submit"
+
+                <div class="purchase-actions">
+
+                    <button
+                        class="btn btn-primary"
+                        type="submit"
                         id="savePurchaseBtn"
                         <?= !$activeProductCount ? 'disabled' : '' ?>>
                         Save purchase
                     </button>
+
+                    <button
+                        class="btn btn-light"
+                        type="button"
+                        id="cancelEditBtn"
+                        style="display:none">
+                        Cancel edit
+                    </button>
+
                 </div>
 
             </form>
+
 
             <div id="purchaseMsg" class="message"></div>
 
         </section>
 
+
+
+        <!-- RECENT PURCHASES -->
+
         <section class="panel">
 
             <div class="panel-title">
+
                 <div>
                     <span class="step">01</span>
                     <h2>Recent purchases</h2>
                 </div>
+
             </div>
 
-            <input class="search-input" id="purchaseSearch"
-                placeholder="Search product or payment reference">
+
+            <!-- DATE RANGE FILTER -->
+
+            <form method="GET" class="purchase-filter">
+
+                <label class="field">
+
+                    From Date
+
+                    <input
+                        type="date"
+                        name="date_from"
+                        value="<?= h($dateFrom) ?>">
+
+                </label>
+
+
+                <label class="field">
+
+                    To Date
+
+                    <input
+                        type="date"
+                        name="date_to"
+                        value="<?= h($dateTo) ?>">
+
+                </label>
+
+
+                <div class="purchase-filter-actions">
+
+                    <button type="submit" class="btn btn-primary">
+                        Filter
+                    </button>
+
+                    <a href="product_purchases.php" class="btn btn-light">
+                        Reset
+                    </a>
+
+                </div>
+
+            </form>
+
+
+            <!-- RECORD INFORMATION AND SEARCH -->
+
+            <div class="purchase-info">
+
+                <div class="muted">
+
+                    Showing
+                    <b><?= $startRecord ?></b>
+                    -
+                    <b><?= $endRecord ?></b>
+                    of
+                    <b><?= $totalRecords ?></b>
+                    purchases
+
+                </div>
+
+
+                <input
+                    class="search-input"
+                    id="purchaseSearch"
+                    placeholder="Search product or payment reference"
+                    style="max-width:320px;">
+
+            </div>
+
+
+            <!-- PURCHASE TABLE -->
 
             <div class="table-wrap">
 
                 <table class="history-table">
 
                     <thead>
+
                         <tr>
                             <th>Date</th>
                             <th>Product</th>
@@ -302,25 +688,49 @@ $rows = $pdo->query("
                             <th>Total amount</th>
                             <th>Details</th>
                         </tr>
+
                     </thead>
+
 
                     <tbody id="purchaseRows">
 
                         <?php foreach ($rows as $r): ?>
 
+                            <?php
+                            // Only the fields needed to populate the edit form.
+                            $editData = [
+                                'id' => (int) $r['id'],
+                                'purchase_date' => $r['purchase_date'],
+                                'product_id' => (int) $r['product_id'],
+                                'quantity' => $r['quantity'],
+                                'amount_paid' => $r['amount_paid'],
+                                'payment_method' => $r['payment_method'],
+                                'reference_no' => $r['reference_no'],
+                                'notes' => $r['notes']
+                            ];
+                            ?>
+
                             <tr data-search="<?= h(strtolower(
-                                                    $r['product_name'] . ' ' . $r['reference_no']
+                                                    $r['product_name'] . ' ' . ($r['reference_no'] ?? '')
                                                 )) ?>">
 
                                 <td>
-                                    <?= h(date('d-m-Y', strtotime($r['purchase_date']))) ?>
+                                    <?= h(date(
+                                        'd-m-Y',
+                                        strtotime($r['purchase_date'])
+                                    )) ?>
                                 </td>
+
 
                                 <td>
                                     <b><?= h($r['product_name']) ?></b>
                                 </td>
 
-                                <td><?= h($r['quantity']) ?></td>
+
+                                <td>
+                                    <?= h($r['quantity']) ?>
+                                </td>
+
 
                                 <td>
                                     ₹ <?= number_format(
@@ -331,38 +741,160 @@ $rows = $pdo->query("
                                         ) ?>
                                 </td>
 
+
                                 <td>
                                     ₹ <?= money($r['total_amount']) ?>
                                 </td>
 
+
                                 <td>
-                                    <a class="text-link"
-                                        href="product_purchase_view.php?id=<?= (int) $r['id'] ?>">
-                                        View
-                                    </a>
+
+                                    <div class="purchase-actions">
+
+                                        <button
+                                            type="button"
+                                            class="btn btn-light edit-purchase"
+                                            data-purchase="<?= h(json_encode(
+                                                                $editData,
+                                                                JSON_HEX_APOS |
+                                                                    JSON_HEX_QUOT |
+                                                                    JSON_HEX_TAG |
+                                                                    JSON_HEX_AMP
+                                                            )) ?>">
+                                            Edit
+                                        </button>
+
+                                        <a
+                                            class="text-link"
+                                            href="product_purchase_view.php?id=<?= (int) $r['id'] ?>">
+                                            View
+                                        </a>
+
+                                    </div>
+
                                 </td>
 
                             </tr>
 
                         <?php endforeach; ?>
 
+
                         <?php if (!$rows): ?>
+
                             <tr>
-                                <td colspan="8" class="empty">
-                                    No purchase entries recorded yet.
+                                <td colspan="6" class="empty">
+                                    No purchase entries found.
                                 </td>
                             </tr>
+
                         <?php endif; ?>
 
                     </tbody>
+
+
+                    <!-- TOTAL ROW -->
+
+                    <tfoot>
+
+                        <tr class="purchase-total-row">
+
+                            <td colspan="2">
+                                TOTAL
+                            </td>
+
+                            <td>
+                                <?= number_format(
+                                    (float) $purchaseSummary['total_quantity'],
+                                    3,
+                                    '.',
+                                    ','
+                                ) ?>
+                            </td>
+
+                            <td></td>
+
+                            <td>
+                                ₹ <?= money($purchaseSummary['total_amount']) ?>
+                            </td>
+
+                            <td></td>
+
+                        </tr>
+
+                    </tfoot>
 
                 </table>
 
             </div>
 
+
+            <!-- PAGINATION -->
+
+            <?php if ($totalPages > 1): ?>
+
+                <?php
+                $startPage = max(1, $page - 2);
+
+                $endPage = min(
+                    $totalPages,
+                    $startPage + 4
+                );
+
+                $startPage = max(
+                    1,
+                    $endPage - 4
+                );
+                ?>
+
+
+                <div class="purchase-pagination">
+
+                    <?php if ($page > 1): ?>
+
+                        <a
+                            class="btn btn-light"
+                            href="<?= h($paginationUrl($page - 1)) ?>">
+                            Previous
+                        </a>
+
+                    <?php endif; ?>
+
+
+                    <?php for ($i = $startPage; $i <= $endPage; $i++): ?>
+
+                        <a
+                            href="<?= h($paginationUrl($i)) ?>"
+                            class="btn <?= $i === $page
+                                            ? 'btn-primary'
+                                            : 'btn-light' ?>">
+                            <?= $i ?>
+                        </a>
+
+                    <?php endfor; ?>
+
+
+                    <?php if ($page < $totalPages): ?>
+
+                        <a
+                            class="btn btn-light"
+                            href="<?= h($paginationUrl($page + 1)) ?>">
+                            Next
+                        </a>
+
+                    <?php endif; ?>
+
+                </div>
+
+            <?php endif; ?>
+
+
         </section>
 
     </main>
+
+
+
+    <!-- JAVASCRIPT -->
 
     <script>
         const API_URL = 'api/search_products.php';
@@ -382,12 +914,17 @@ $rows = $pdo->query("
         const searchInput = document.getElementById('productSearchSelect');
         const suggestionsBox = document.getElementById('productSuggestions');
         const productIdInput = document.getElementById('productId');
+        const purchaseForm = document.getElementById('purchaseForm');
 
 
-        // Clear product details
+        // --------------------------------------------------
+        // CLEAR PRODUCT DETAILS
+        // --------------------------------------------------
+
         function clearProduct() {
 
             selected = null;
+
             productIdInput.value = '';
 
             [
@@ -406,7 +943,10 @@ $rows = $pdo->query("
         }
 
 
-        // Calculate purchase total
+        // --------------------------------------------------
+        // CALCULATE PURCHASE TOTAL
+        // --------------------------------------------------
+
         function calcPurchase() {
 
             const qty = Number(
@@ -441,26 +981,37 @@ $rows = $pdo->query("
         }
 
 
-        // Hide suggestions
+        // --------------------------------------------------
+        // HIDE SUGGESTIONS
+        // --------------------------------------------------
+
         function hideSuggestions() {
+
             suggestionsBox.style.display = 'none';
+
             activeSuggestion = -1;
         }
 
 
-        // Render API search results
+        // --------------------------------------------------
+        // RENDER API SEARCH RESULTS
+        // --------------------------------------------------
+
         function renderSuggestions(products) {
 
             currentSuggestions = products;
+
             activeSuggestion = -1;
 
             suggestionsBox.innerHTML = '';
 
             if (!products.length) {
+
                 suggestionsBox.innerHTML =
                     '<div class="product-search-status">No matching products found.</div>';
 
                 suggestionsBox.style.display = 'block';
+
                 return;
             }
 
@@ -471,6 +1022,7 @@ $rows = $pdo->query("
                 item.className = 'product-suggestion';
 
                 const title = document.createElement('strong');
+
                 title.textContent = p.product_name;
 
                 const details = document.createElement('small');
@@ -480,16 +1032,21 @@ $rows = $pdo->query("
                     ' | Product ID: #' + p.id;
 
                 item.appendChild(title);
+
                 item.appendChild(details);
 
-                // Use exact product ID, not product name
                 item.addEventListener('mousedown', function(e) {
+
                     e.preventDefault();
+
                     selectProduct(p.id);
+
                 });
 
                 item.addEventListener('mouseenter', function() {
+
                     setActiveSuggestion(index);
+
                 });
 
                 suggestionsBox.appendChild(item);
@@ -500,14 +1057,19 @@ $rows = $pdo->query("
         }
 
 
-        // Highlight keyboard selection
+        // --------------------------------------------------
+        // KEYBOARD SELECTION HIGHLIGHTING
+        // --------------------------------------------------
+
         function setActiveSuggestion(index) {
 
             const items = suggestionsBox.querySelectorAll(
                 '.product-suggestion'
             );
 
-            items.forEach(item => item.classList.remove('active'));
+            items.forEach(item => {
+                item.classList.remove('active');
+            });
 
             if (index >= 0 && index < items.length) {
 
@@ -518,11 +1080,15 @@ $rows = $pdo->query("
                 items[index].scrollIntoView({
                     block: 'nearest'
                 });
+
             }
         }
 
 
-        // Live product search API
+        // --------------------------------------------------
+        // LIVE PRODUCT SEARCH API
+        // --------------------------------------------------
+
         async function searchProducts(query) {
 
             if (searchController) {
@@ -552,7 +1118,9 @@ $rows = $pdo->query("
                 const result = await response.json();
 
                 if (!response.ok || !result.success) {
-                    throw new Error(result.message || 'Product search failed.');
+                    throw new Error(
+                        result.message || 'Product search failed.'
+                    );
                 }
 
                 renderSuggestions(result.products || []);
@@ -573,13 +1141,14 @@ $rows = $pdo->query("
         }
 
 
-        // Search while typing
+        // --------------------------------------------------
+        // SEARCH WHILE TYPING
+        // --------------------------------------------------
+
         searchInput.addEventListener('input', function() {
 
             const query = this.value.trim();
 
-            // Previously selected product must be cleared
-            // whenever the user changes the search text.
             clearProduct();
 
             productIdInput.value = '';
@@ -604,7 +1173,11 @@ $rows = $pdo->query("
         });
 
 
-        // Fetch exact selected product by ID
+        // --------------------------------------------------
+        // FETCH EXACT SELECTED PRODUCT BY ID
+        // Returns true when successful, false on error.
+        // --------------------------------------------------
+
         async function selectProduct(id) {
 
             hideSuggestions();
@@ -631,13 +1204,18 @@ $rows = $pdo->query("
 
                 const result = await response.json();
 
-                if (!response.ok || !result.success || !result.product) {
-                    throw new Error(result.message || 'Unable to fetch selected product.');
+                if (
+                    !response.ok ||
+                    !result.success ||
+                    !result.product
+                ) {
+                    throw new Error(
+                        result.message || 'Unable to fetch selected product.'
+                    );
                 }
 
                 const p = result.product;
 
-                // Confirm that the returned record is the requested record.
                 if (Number(p.id) !== Number(id)) {
                     throw new Error('Selected product does not match.');
                 }
@@ -646,7 +1224,6 @@ $rows = $pdo->query("
 
                 productIdInput.value = p.id;
 
-                // Display exact selected product
                 searchInput.value =
                     p.product_name +
                     ' (ID: #' + p.id + ' | ' + p.product_date + ')';
@@ -678,6 +1255,8 @@ $rows = $pdo->query("
 
                 calcPurchase();
 
+                return true;
+
             } catch (error) {
 
                 clearProduct();
@@ -687,16 +1266,23 @@ $rows = $pdo->query("
                 const msg = document.getElementById('purchaseMsg');
 
                 msg.className = 'message error';
+
                 msg.textContent = error.message;
+
+                return false;
 
             } finally {
 
                 searchInput.disabled = false;
+
             }
         }
 
 
-        // Keyboard navigation
+        // --------------------------------------------------
+        // KEYBOARD NAVIGATION
+        // --------------------------------------------------
+
         searchInput.addEventListener('keydown', function(e) {
 
             const items = suggestionsBox.querySelectorAll(
@@ -723,7 +1309,10 @@ $rows = $pdo->query("
                     Math.max(activeSuggestion - 1, 0)
                 );
 
-            } else if (e.key === 'Enter' && activeSuggestion >= 0) {
+            } else if (
+                e.key === 'Enter' &&
+                activeSuggestion >= 0
+            ) {
 
                 e.preventDefault();
 
@@ -736,20 +1325,29 @@ $rows = $pdo->query("
             } else if (e.key === 'Escape') {
 
                 hideSuggestions();
+
             }
+
         });
 
 
-        // Close dropdown when clicking outside
+        // --------------------------------------------------
+        // CLOSE DROPDOWN WHEN CLICKING OUTSIDE
+        // --------------------------------------------------
+
         document.addEventListener('click', function(e) {
 
             if (!e.target.closest('.product-search-wrap')) {
                 hideSuggestions();
             }
+
         });
 
 
-        // Quantity and payment calculations
+        // --------------------------------------------------
+        // QUANTITY AND PAYMENT CALCULATIONS
+        // --------------------------------------------------
+
         ['quantity', 'amountPaid'].forEach(id => {
 
             document.getElementById(id).addEventListener(
@@ -760,7 +1358,10 @@ $rows = $pdo->query("
         });
 
 
-        // Recent purchases search
+        // --------------------------------------------------
+        // RECENT PURCHASES SEARCH
+        // --------------------------------------------------
+
         document.getElementById('purchaseSearch')
             .addEventListener('input', function(e) {
 
@@ -773,68 +1374,227 @@ $rows = $pdo->query("
                     row.hidden = !row.dataset.search.includes(value);
 
                 });
+
             });
 
 
-        // Save purchase - existing API and logic preserved
-        document.getElementById('purchaseForm')
-            .addEventListener('submit', async function(e) {
+        // --------------------------------------------------
+        // RESET FORM TO NEW PURCHASE MODE
+        // --------------------------------------------------
 
-                e.preventDefault();
+        function resetPurchaseForm() {
 
-                if (!selected || !productIdInput.value) {
+            purchaseForm.reset();
 
-                    alert('Please select a valid product from the list.');
+            document.getElementById('purchaseId').value = '';
 
-                    return;
-                }
+            document.getElementById('purchaseDate').value =
+                '<?= date('Y-m-d') ?>';
 
-                const btn = document.getElementById('savePurchaseBtn');
-                const msg = document.getElementById('purchaseMsg');
+            document.getElementById('quantity').value = '1';
 
-                btn.disabled = true;
+            document.getElementById('amountPaid').value = '0';
+
+            document.getElementById('paymentMethod').value = 'Cash';
+
+            document.getElementById('referenceNo').value = '';
+
+            document.getElementById('purchaseNotes').value = '';
+
+            searchInput.value = '';
+
+            clearProduct();
+
+            hideSuggestions();
+
+            document.getElementById('purchaseFormTitle').textContent =
+                'New purchase entry';
+
+            document.getElementById('savePurchaseBtn').textContent =
+                'Save purchase';
+
+            document.getElementById('cancelEditBtn').style.display =
+                'none';
+
+            const msg = document.getElementById('purchaseMsg');
+
+            msg.className = 'message';
+
+            msg.textContent = '';
+        }
+
+
+        // --------------------------------------------------
+        // EDIT EXISTING PURCHASE
+        // --------------------------------------------------
+
+        async function editPurchase(purchase) {
+
+            const msg = document.getElementById('purchaseMsg');
+
+            msg.className = 'message';
+
+            msg.textContent = 'Loading purchase details...';
+
+            // First fetch the exact product using its product ID.
+            const loaded = await selectProduct(purchase.product_id);
+
+            if (!loaded) {
+                return;
+            }
+
+            // Load the existing purchase details into the same form.
+            document.getElementById('purchaseId').value =
+                purchase.id;
+
+            document.getElementById('purchaseDate').value =
+                purchase.purchase_date;
+
+            document.getElementById('quantity').value =
+                purchase.quantity;
+
+            document.getElementById('amountPaid').value =
+                purchase.amount_paid;
+
+            document.getElementById('paymentMethod').value =
+                purchase.payment_method || 'Cash';
+
+            document.getElementById('referenceNo').value =
+                purchase.reference_no || '';
+
+            document.getElementById('purchaseNotes').value =
+                purchase.notes || '';
+
+            // Change form to edit mode.
+            document.getElementById('purchaseFormTitle').textContent =
+                'Edit purchase #' + purchase.id;
+
+            document.getElementById('savePurchaseBtn').textContent =
+                'Update purchase';
+
+            document.getElementById('cancelEditBtn').style.display =
+                'inline-block';
+
+            msg.className = 'message success';
+
+            msg.textContent =
+                'Editing purchase #' + purchase.id +
+                '. Make your changes and click Update purchase.';
+
+            calcPurchase();
+
+            // Scroll to the same entry form.
+            document.getElementById('purchaseFormTitle')
+                .scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center'
+                });
+        }
+
+
+        // Attach Edit button events.
+        document.querySelectorAll('.edit-purchase').forEach(button => {
+
+            button.addEventListener('click', function() {
 
                 try {
 
-                    const d = Object.fromEntries(
-                        new FormData(e.target).entries()
+                    const purchase = JSON.parse(
+                        this.dataset.purchase
                     );
 
-                    const response = await fetch(
-                        'api/save_product_purchase.php', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/json'
-                            },
-                            body: JSON.stringify(d)
-                        }
-                    );
-
-                    const result = await response.json();
-
-                    if (!response.ok || !result.success) {
-                        throw new Error(
-                            result.message || 'Unable to save purchase'
-                        );
-                    }
-
-                    msg.className = 'message success';
-                    msg.textContent = result.message;
-
-                    setTimeout(function() {
-                        location.reload();
-                    }, 700);
+                    editPurchase(purchase);
 
                 } catch (error) {
 
-                    msg.className = 'message error';
-                    msg.textContent = error.message;
+                    alert('Unable to load purchase details.');
 
-                } finally {
-
-                    btn.disabled = false;
                 }
+
             });
+
+        });
+
+
+        // Cancel edit and return to new purchase mode.
+        document.getElementById('cancelEditBtn')
+            .addEventListener('click', resetPurchaseForm);
+
+
+        // --------------------------------------------------
+        // SAVE OR UPDATE PURCHASE
+        // Same API endpoint handles both operations.
+        // --------------------------------------------------
+
+        purchaseForm.addEventListener('submit', async function(e) {
+
+            e.preventDefault();
+
+            if (!selected || !productIdInput.value) {
+
+                alert('Please select a valid product from the list.');
+
+                return;
+            }
+
+            const btn = document.getElementById('savePurchaseBtn');
+
+            const msg = document.getElementById('purchaseMsg');
+
+            btn.disabled = true;
+
+            try {
+
+                const d = Object.fromEntries(
+                    new FormData(e.target).entries()
+                );
+
+                const response = await fetch(
+                    'api/save_product_purchase.php', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify(d)
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+
+                    throw new Error(
+                        result.message || 'Unable to save purchase'
+                    );
+
+                }
+
+                msg.className = 'message success';
+
+                msg.textContent = result.message;
+
+                // Reload the same page, preserving date filters and page.
+                setTimeout(function() {
+                    location.reload();
+                }, 700);
+
+            } catch (error) {
+
+                msg.className = 'message error';
+
+                msg.textContent = error.message;
+
+            } finally {
+
+                btn.disabled = false;
+
+            }
+
+        });
+
+
+        // Initial calculation.
+        calcPurchase();
     </script>
 
 </body>
