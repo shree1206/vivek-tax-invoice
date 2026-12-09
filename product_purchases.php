@@ -110,8 +110,6 @@ $rows = $pdo->query("SELECT pp.*,p.product_name FROM product_purchases pp JOIN p
                             <th>Qty</th>
                             <th>Final rate</th>
                             <th>Total amount</th>
-                            <th>Paid</th>
-                            <th>Balance</th>
                             <th>Details</th>
                         </tr>
                     </thead>
@@ -123,8 +121,6 @@ $rows = $pdo->query("SELECT pp.*,p.product_name FROM product_purchases pp JOIN p
                                 <td><?= h($r['quantity']) ?></td>
                                 <td>₹ <?= number_format((float) $r['final_rate'], 4, '.', ',') ?></td>
                                 <td>₹ <?= money($r['total_amount']) ?></td>
-                                <td>₹ <?= money($r['amount_paid']) ?></td>
-                                <td>₹ <?= money(max(0, $r['total_amount'] - $r['amount_paid'])) ?></td>
                                 <td><a class="text-link" href="product_purchase_view.php?id=<?= (int) $r['id'] ?>">View</a>
                                 </td>
                             </tr><?php endforeach; ?>

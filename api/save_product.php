@@ -7,12 +7,13 @@ try {
     $d = jsonInput();
     $date = trim($d['product_date'] ?? '');
     $name = trim($d['product_name'] ?? '');
-    $net = (float)($d['net_rate'] ?? 0);
-    $deduction = (float)($d['deduction_pct'] ?? 0);
+    $net = (float) ($d['net_rate'] ?? 0);
+    $deduction = (float) ($d['deduction_pct'] ?? 0);
     $mode = !empty($d['addition_mode']) ? 'addition' : 'deduction';
     $addition = $mode === 'addition' ? $deduction : 0.0;
-    $quantity = $mode === 'addition' ? (float)($d['product_quantity'] ?? 1) : 1.0;
-    $gst = (float)($d['gst_rate'] ?? 18);
+    // Liter quantity is applicable only when simple addition mode is enabled.
+    $quantity = $mode === 'addition' ? (float) ($d['product_quantity'] ?? 1) : 1.0;
+    $gst = (float) ($d['gst_rate'] ?? 18);
 
     if ($date === '' || $name === '' || $net <= 0 || !is_finite($net)) {
         throw new RuntimeException('Enter a valid product date, name and net rate.');
@@ -43,7 +44,7 @@ try {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $stmt->execute([$date, $name, $net, $mode === 'deduction' ? $deduction : 0, $addition, $mode, $gst, $divisor, $adjusted, $final, $quantity, $totalFinal]);
 
-    jsonOut(['success' => true, 'message' => 'Product saved successfully.', 'product_id' => (int)$pdo->lastInsertId(), 'final_rate' => $final, 'product_quantity' => $quantity, 'total_final_rate' => $totalFinal]);
+    jsonOut(['success' => true, 'message' => 'Product saved successfully.', 'product_id' => (int) $pdo->lastInsertId(), 'final_rate' => $final, 'product_quantity' => $quantity, 'total_final_rate' => $totalFinal]);
 } catch (Throwable $e) {
     jsonOut(['success' => false, 'message' => $e instanceof PDOException ? 'Database error while saving product. Run product_purchase_setup.sql first.' : $e->getMessage()], 400);
 }

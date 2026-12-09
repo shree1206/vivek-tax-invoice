@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS `products` (
   `divisor` decimal(12,8) NOT NULL,
   `adjusted_rate` decimal(15,4) NOT NULL,
   `final_rate` decimal(15,4) NOT NULL,
+  `is_tank_only` tinyint(1) NOT NULL DEFAULT '0',
   `product_quantity` decimal(15,3) NOT NULL DEFAULT '1.000',
   `total_final_rate` decimal(15,4) NOT NULL DEFAULT '0.0000',
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
