@@ -114,21 +114,43 @@ function jsonOut(array $data, int $code = 200): never
   echo json_encode($data);
   exit;
 }
+
 function normalizeItems(array $items): array
 {
   $out = [];
+
   foreach ($items as $it) {
     $desc = trim($it['description'] ?? '');
     $qty = (float) ($it['qty'] ?? 0);
     $rate = (float) ($it['rate'] ?? 0);
-    if ($desc === '' || $qty <= 0 || $rate < 0)
-      throw new RuntimeException('Every item needs a description, quantity greater than zero and a valid rate.');
-    $out[] = ['description' => $desc, 'unit' => trim($it['unit'] ?? ''), 'qty' => $qty, 'rate' => $rate, 'amount' => round($qty * $rate, 2)];
+
+    if ($desc === '' || $qty <= 0 || $rate < 0) {
+      throw new RuntimeException(
+        'Every item needs a description, quantity greater than zero and a valid rate.'
+      );
+    }
+
+    $out[] = [
+      'description' => $desc,
+      'unit' => trim($it['unit'] ?? ''),
+      'qty' => $qty,
+      'rate' => $rate,
+      'amount' => round($qty * $rate, 2),
+      'product_id' => (int) ($it['product_id'] ?? 0),
+      // Preserve selected purchase batch ID
+      'selected_purchase_id' => (int) (
+        $it['selected_purchase_id'] ?? 0
+      )
+    ];
   }
-  if (!$out)
+
+  if (!$out) {
     throw new RuntimeException('Add at least one item.');
+  }
+
   return $out;
 }
+
 function saveCustomer(PDO $pdo, string $name, string $phone, string $gstin, string $address): int
 {
   $q = $pdo->prepare("SELECT id FROM customers WHERE name=? ORDER BY id DESC LIMIT 1");

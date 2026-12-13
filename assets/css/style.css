@@ -805,3 +805,58 @@ body {
         width: 100%
     }
 }
+
+
+
+.product-autocomplete {
+    position: relative;
+    width: 100%;
+}
+
+.product-suggestions {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 9999;
+    max-height: 240px;
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.product-suggestion {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-bottom: 1px solid #eee;
+    background: #fff;
+    text-align: left;
+    cursor: pointer;
+    color: #222;
+}
+
+.product-suggestion:hover {
+    background: #f2f6ff;
+}
+
+.product-suggestion small {
+    color: #16834a;
+    white-space: nowrap;
+}
+
+.product-search-message {
+    padding: 12px;
+    color: #777;
+}
+
+.product-search-error {
+    color: #dc3545;
+}

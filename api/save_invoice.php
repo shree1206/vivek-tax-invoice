@@ -1,36 +1,122 @@
+
 <?php
+
 require_once __DIR__ . '/../includes/auth.php';
 requireApiLogin();
+
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/inventory.php';
 
 try {
     $d = jsonInput();
-    $name = trim($d['bill_to'] ?? '');
-    $date = $d['invoice_date'] ?? '';
 
-    if (!$name || !$date) {
-        throw new RuntimeException('Customer name and invoice date are required.');
+    if (!is_array($d)) {
+        throw new RuntimeException('Invalid invoice request.');
     }
-    $items = normalizeItems($d['items'] ?? []);
+
+    $name = trim($d['bill_to'] ?? '');
+    $date = trim($d['invoice_date'] ?? '');
+
+    if ($name === '' || $date === '') {
+        throw new RuntimeException(
+            'Customer name and invoice date are required.'
+        );
+    }
+
+    $dateObject = DateTime::createFromFormat('!Y-m-d', $date);
+
+    if (
+        !$dateObject ||
+        $dateObject->format('Y-m-d') !== $date
+    ) {
+        throw new RuntimeException('Invalid invoice date.');
+    }
+
+    $rawItems = $d['items'] ?? [];
+
+    if (!is_array($rawItems) || empty($rawItems)) {
+        throw new RuntimeException(
+            'At least one invoice item is required.'
+        );
+    }
+
+    $items = normalizeItems($rawItems);
+
+    if (!is_array($items) || empty($items)) {
+        throw new RuntimeException(
+            'No valid invoice items found.'
+        );
+    }
+
+    foreach ($items as $index => &$it) {
+
+        $productId = (int) ($it['product_id'] ?? 0);
+
+        $purchaseId = (int) (
+            $it['selected_purchase_id'] ?? 0
+        );
+
+        if ($productId <= 0) {
+            throw new RuntimeException(
+                'Invalid product selected in invoice row ' .
+                    ($index + 1) .
+                    '. Please select the product from the suggestions.'
+            );
+        }
+
+        if ($purchaseId < 0) {
+            throw new RuntimeException(
+                'Invalid purchase batch in invoice row ' .
+                    ($index + 1) . '.'
+            );
+        }
+
+        $qty = (float) ($it['qty'] ?? 0);
+
+        if (!is_finite($qty) || $qty <= 0) {
+            throw new RuntimeException(
+                'Invalid quantity in invoice row ' .
+                    ($index + 1) . '.'
+            );
+        }
+
+        $it['product_id'] = $productId;
+        $it['selected_purchase_id'] = $purchaseId;
+    }
+
+    unset($it);
+
     $rate = (float) ($d['gst_rate'] ?? 18);
 
-    if (!in_array($rate, [0.0, 5.0, 12.0, 18.0, 28.0], true)) {
+    if (!in_array(
+        $rate,
+        [0.0, 5.0, 12.0, 18.0, 28.0],
+        true
+    )) {
         throw new RuntimeException('Invalid GST rate.');
     }
 
-    $mode = ($d['tax_mode'] ?? 'exclusive') === 'inclusive'
-        ? 'inclusive'
-        : 'exclusive';
+    $mode = $d['tax_mode'] ?? 'exclusive';
 
-    $round = in_array(
-        $d['rounding_mode'] ?? '',
+    if (!in_array($mode, ['inclusive', 'exclusive'], true)) {
+        throw new RuntimeException('Invalid tax mode.');
+    }
+
+    $round = $d['rounding_mode'] ?? 'up';
+
+    if (!in_array(
+        $round,
         ['up', 'nearest', 'paise'],
         true
-    ) ? $d['rounding_mode'] : 'up';
+    )) {
+        throw new RuntimeException('Invalid rounding mode.');
+    }
 
-    $taxType = ($d['tax_type'] ?? 'intra') === 'inter'
-        ? 'inter'
-        : 'intra';
+    $taxType = $d['tax_type'] ?? 'intra';
+
+    if (!in_array($taxType, ['intra', 'inter'], true)) {
+        throw new RuntimeException('Invalid tax type.');
+    }
 
     $tot = calculateInvoice(
         $items,
@@ -40,13 +126,39 @@ try {
         $taxType
     );
 
-    if (isset($d['final_total']) && $d['final_total'] !== '') {
-        $tot = calculateInvoiceFromTotal($items, (float) $d['final_total'], $rate, $round, $taxType);
+    if (
+        isset($d['final_total']) &&
+        $d['final_total'] !== ''
+    ) {
+
+        if (
+            !is_numeric($d['final_total']) ||
+            !is_finite((float) $d['final_total']) ||
+            (float) $d['final_total'] < 0
+        ) {
+            throw new RuntimeException(
+                'Invalid final invoice amount.'
+            );
+        }
+
+        $tot = calculateInvoiceFromTotal(
+            $items,
+            (float) $d['final_total'],
+            $rate,
+            $round,
+            $taxType
+        );
+
         $mode = 'exclusive';
     }
+
     $pdo->beginTransaction();
+
     $pdo->exec("
-        INSERT IGNORE INTO invoice_sequences (id, last_number)
+        INSERT IGNORE INTO invoice_sequences (
+            id,
+            last_number
+        )
         VALUES (1, 0)
     ");
 
@@ -58,7 +170,9 @@ try {
     ");
 
     $lastNumber = (int) $stmt->fetchColumn();
+
     $seq = $lastNumber + 1;
+
     $stmt = $pdo->prepare("
         UPDATE invoice_sequences
         SET last_number = ?
@@ -66,20 +180,19 @@ try {
     ");
 
     $stmt->execute([$seq]);
+
     $bill = (string) $seq;
-    $co = company($pdo);
 
-    $fyStart = (int) date('n', strtotime($date)) >= 4
-        ? (int) date('Y', strtotime($date))
-        : (int) date('Y', strtotime($date)) - 1;
+    $phone = trim($d['customer_phone'] ?? '');
+    $gstin = trim($d['customer_gstin'] ?? '');
+    $address = trim($d['customer_address'] ?? '');
 
-    $fy = $fyStart . '-' . substr((string) ($fyStart + 1), -2);
     $customerId = saveCustomer(
         $pdo,
         $name,
-        trim($d['customer_phone'] ?? ''),
-        trim($d['customer_gstin'] ?? ''),
-        trim($d['customer_address'] ?? '')
+        $phone,
+        $gstin,
+        $address
     );
 
     $s = $pdo->prepare("
@@ -104,16 +217,19 @@ try {
             grand_total,
             notes
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+            ?, ?, ?, ?, ?, ?, ?, ?, ?
+        )
     ");
 
     $s->execute([
         $bill,
         $customerId,
         $name,
-        trim($d['customer_phone'] ?? ''),
-        trim($d['customer_gstin'] ?? ''),
-        trim($d['customer_address'] ?? ''),
+        $phone,
+        $gstin,
+        $address,
         $date,
         trim($d['place_of_supply'] ?? ''),
         $taxType,
@@ -130,6 +246,7 @@ try {
     ]);
 
     $id = (int) $pdo->lastInsertId();
+
     $is = $pdo->prepare("
         INSERT INTO invoice_items (
             invoice_id,
@@ -144,6 +261,12 @@ try {
 
     foreach ($items as $it) {
 
+        $productId = (int) $it['product_id'];
+
+        $selectedPurchaseId = (int) (
+            $it['selected_purchase_id']
+        );
+
         $is->execute([
             $id,
             $it['description'],
@@ -153,27 +276,46 @@ try {
             $it['amount']
         ]);
 
+        $invoiceItemId = (int) $pdo->lastInsertId();
+
+        deductInvoiceItemStock(
+            $pdo,
+            $id,
+            $invoiceItemId,
+            $it['description'],
+            (float) $it['qty'],
+            $selectedPurchaseId,
+            $productId
+        );
     }
 
     $pdo->commit();
+
     jsonOut([
         'success' => true,
-        'message' => 'Invoice saved.',
+        'message' => 'Invoice saved and stock updated successfully.',
         'invoice_id' => $id,
         'bill_no' => $bill,
         'print_url' => 'invoice.php?id=' . $id
     ]);
-
 } catch (Throwable $e) {
-    if (isset($pdo) && $pdo->inTransaction()) {
+
+    if (
+        isset($pdo) &&
+        $pdo instanceof PDO &&
+        $pdo->inTransaction()
+    ) {
         $pdo->rollBack();
     }
+
+    error_log(
+        'Save Invoice Error: ' . $e->getMessage()
+    );
 
     jsonOut([
         'success' => false,
         'message' => $e instanceof PDOException
             ? 'Could not save invoice. Please check database settings and try again.'
             : $e->getMessage()
-    ], 400);
-
+    ], $e instanceof PDOException ? 500 : 400);
 }

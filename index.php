@@ -13,9 +13,40 @@ if ($editId) {
         http_response_code(404);
         exit('Invoice not found.');
     }
-    $q = $pdo->prepare('SELECT description,unit,qty,rate FROM invoice_items WHERE invoice_id=? ORDER BY id');
+    $q = $pdo->prepare("
+    SELECT
+        ii.id AS invoice_item_id,
+        ii.description,
+        ii.unit,
+        ii.qty,
+        ii.rate,
+
+        COALESCE((
+            SELECT isa.product_id
+            FROM invoice_stock_allocations isa
+            WHERE isa.invoice_item_id = ii.id
+            ORDER BY isa.id DESC
+            LIMIT 1
+        ), 0) AS product_id,
+
+        COALESCE((
+            SELECT isa.purchase_id
+            FROM invoice_stock_allocations isa
+            WHERE isa.invoice_item_id = ii.id
+            ORDER BY isa.id DESC
+            LIMIT 1
+        ), 0) AS selected_purchase_id
+
+    FROM invoice_items ii
+
+    WHERE ii.invoice_id = ?
+
+    ORDER BY ii.id ASC
+");
+
     $q->execute([$editId]);
-    $initial['items'] = $q->fetchAll();
+
+    $initial['items'] = $q->fetchAll(PDO::FETCH_ASSOC);
 }
 ?>
 <!DOCTYPE html>
@@ -133,10 +164,10 @@ if ($editId) {
                 </div>
                 <div class="tax-controls"><label class="field">GST rate<select id="gstRate" name="gst_rate">
                             <option value="0">0%</option>
-                            <option value="5">5%</option>
-                            <option value="12">12%</option>
-                            <option value="18" selected>18%</option>
-                            <option value="28">28%</option>
+                            <option value="5.00">5%</option>
+                            <option value="12.00">12%</option>
+                            <option value="18.00" selected>18%</option>
+                            <option value="28.00">28%</option>
                         </select></label><input type="hidden" id="taxMode" name="tax_mode" value="exclusive"><label
                         class="field">Supply type<select id="taxType" name="tax_type">
                             <option value="intra">Within state â€“ CGST + SGST</option>
@@ -183,7 +214,9 @@ if ($editId) {
         </form>
     </main>
     <footer class="footer"><?= h($co['business_name']) ?> Â· Billing & Accounts</footer>
-    <script>window.INVOICE_INITIAL = <?= json_encode($initial, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;</script>
+    <script>
+        window.INVOICE_INITIAL = <?= json_encode($initial, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+    </script>
     <script src="assets/js/app.js"></script>
 </body>
 
