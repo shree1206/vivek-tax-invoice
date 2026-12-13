@@ -63,7 +63,8 @@ if ($editId) {
     <header class="topbar"><a class="brand-mark" href="index.php">VE</a>
         <div><strong><?= h($co['business_name']) ?></strong><span>Billing & Accounts</span></div>
         <nav class="top-actions nav-links"><a href="index.php" class="btn btn-light">New invoice</a><a
-                href="invoices.php" class="btn btn-light">Invoices</a><a href="product_purchases.php" class="btn btn-light">Product Purchases</a><a href="reports.php"
+                href="invoices.php" class="btn btn-light">Invoices</a><a
+                href="stock-inventory.php" class="btn btn-light">Stock Inventory</a><a href="product_purchases.php" class="btn btn-light">Product Purchases</a><a href="reports.php"
                 class="btn btn-light">Reports</a><a href="customers.php" class="btn btn-light">Customers</a><a
                 href="settings.php" class="btn btn-light">Settings</a>
             <?php if (isLoggedIn()): ?>
