@@ -5,17 +5,11 @@ require_once __DIR__ . '/includes/functions.php';
 
 $co = company($pdo);
 
-// Active products count
 $activeProductCount = (int) $pdo->query("
     SELECT COUNT(*)
     FROM products
     WHERE is_active = 1
 ")->fetchColumn();
-
-
-// --------------------------------------------------
-// DATE RANGE FILTER
-// --------------------------------------------------
 
 $dateFrom = trim($_GET['date_from'] ?? '');
 $dateTo = trim($_GET['date_to'] ?? '');
@@ -38,15 +32,10 @@ if (!$validDate($dateTo)) {
     $dateTo = '';
 }
 
-// Correct reversed date range
 if ($dateFrom && $dateTo && $dateFrom > $dateTo) {
     [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
 }
 
-
-// --------------------------------------------------
-// BUILD SQL FILTER
-// --------------------------------------------------
 
 $where = [];
 $params = [];
@@ -64,11 +53,6 @@ if ($dateTo !== '') {
 $whereSql = $where
     ? 'WHERE ' . implode(' AND ', $where)
     : '';
-
-
-// --------------------------------------------------
-// PAGINATION
-// --------------------------------------------------
 
 $perPage = 25;
 
@@ -91,11 +75,6 @@ $page = min($page, $totalPages);
 
 $offset = ($page - 1) * $perPage;
 
-
-// --------------------------------------------------
-// TOTAL QUANTITY AND TOTAL AMOUNT
-// --------------------------------------------------
-
 $summaryStmt = $pdo->prepare("
     SELECT
         COALESCE(SUM(pp.quantity), 0) AS total_quantity,
@@ -108,11 +87,6 @@ $summaryStmt = $pdo->prepare("
 $summaryStmt->execute($params);
 
 $purchaseSummary = $summaryStmt->fetch(PDO::FETCH_ASSOC);
-
-
-// --------------------------------------------------
-// FETCH CURRENT PAGE PURCHASE RECORDS
-// --------------------------------------------------
 
 $rowsStmt = $pdo->prepare("
     SELECT
@@ -137,11 +111,6 @@ $rowsStmt->bindValue(':offset', $offset, PDO::PARAM_INT);
 $rowsStmt->execute();
 
 $rows = $rowsStmt->fetchAll();
-
-
-// --------------------------------------------------
-// PAGINATION URL
-// --------------------------------------------------
 
 $paginationUrl = function ($pageNumber) use ($dateFrom, $dateTo) {
     return '?' . http_build_query([
@@ -324,102 +293,60 @@ $endRecord = min($offset + $perPage, $totalRecords);
 
 
     <main class="container">
-
-        <!-- PAGE HEADING -->
-
         <section class="page-heading">
-
             <div>
-
                 <p class="eyebrow">PURCHASE MANAGEMENT</p>
-
                 <h1>Record product purchase</h1>
-
                 <p class="muted">
                     Choose a saved product, enter quantity and record the total paid to the company.
                 </p>
-
             </div>
-
         </section>
-
-
-        <!-- PURCHASE ENTRY FORM -->
-
         <section class="panel">
-
             <div class="panel-title">
-
                 <div>
                     <span class="step">＋</span>
                     <h2 id="purchaseFormTitle">New purchase entry</h2>
                 </div>
-
             </div>
-
-
             <?php if (!$activeProductCount): ?>
-
                 <p class="message error">
                     No active products found. Add a product in
                     <a href="products.php">Product master</a> first.
                 </p>
-
             <?php endif; ?>
-
-
             <form id="purchaseForm" class="form-grid">
-
-                <!-- Used only when editing an existing purchase -->
                 <input type="hidden" name="purchase_id" id="purchaseId" value="">
-
-
                 <label class="field">
-
                     Purchase date
-
                     <input
                         type="date"
                         name="purchase_date"
                         id="purchaseDate"
                         value="<?= date('Y-m-d') ?>"
                         required>
-
                 </label>
-
-
                 <label class="field span-2">
-
                     Select product (search by typing)
-
                     <div class="product-search-wrap">
-
                         <input
                             type="text"
                             id="productSearchSelect"
                             placeholder="Type product name to search..."
                             autocomplete="off"
                             required>
-
                         <div
                             id="productSuggestions"
                             class="product-suggestions">
                         </div>
-
                     </div>
-
                     <input
                         type="hidden"
                         name="product_id"
                         id="productId">
-
                 </label>
-
-
                 <label class="field">
-
                     Quantity purchased
-
                     <input
                         type="number"
                         name="quantity"
@@ -428,62 +355,41 @@ $endRecord = min($offset + $perPage, $totalRecords);
                         step="0.001"
                         value="1"
                         required>
-
                 </label>
-
-
                 <label class="field">
                     Net rate (₹)
                     <input id="netRate" readonly>
                 </label>
-
-
                 <label class="field">
                     Calculation mode
                     <input id="calculationMode" readonly>
                 </label>
-
-
                 <label class="field">
                     Deduction / Addition
                     <input id="deductionPct" readonly>
                 </label>
-
-
                 <label class="field">
                     GST rate (%)
                     <input id="gstRate" readonly>
                 </label>
-
-
                 <label class="field">
                     Divisor
                     <input id="divisor" readonly>
                 </label>
-
-
                 <label class="field">
                     Adjusted rate (₹)
                     <input id="adjustedRate" readonly>
                 </label>
-
-
                 <label class="field">
                     Final rate incl. GST (₹)
                     <input id="finalRate" readonly>
                 </label>
-
-
                 <label class="field">
                     Total purchase amount (₹)
                     <input id="totalAmount" readonly>
                 </label>
-
-
                 <label class="field">
-
                     Amount paid to company (₹)
-
                     <input
                         type="number"
                         name="amount_paid"
@@ -492,47 +398,25 @@ $endRecord = min($offset + $perPage, $totalRecords);
                         step="0.01"
                         value="0"
                         required>
-
                 </label>
-
-
                 <label class="field">
-
                     Payment method
-
                     <select name="payment_method" id="paymentMethod">
-
                         <option>Cash</option>
                         <option>UPI</option>
                         <option>Bank Transfer</option>
                         <option>Cheque</option>
                         <option>Other</option>
-
                     </select>
-
                 </label>
-
-
                 <label class="field">
-
                     Reference / UTR
-
                     <input name="reference_no" id="referenceNo" maxlength="100">
-
                 </label>
-
-
                 <label class="field span-2">
-
                     Notes
-
                     <input name="notes" id="purchaseNotes" maxlength="255">
-
                 </label>
-
-
-                <!-- PURCHASE SUMMARY -->
-
                 <div class="span-2"
                     style="background:#f7f9ff;border:1px solid #e7edff;border-radius:10px;padding:14px">
 
@@ -892,10 +776,6 @@ $endRecord = min($offset + $perPage, $totalRecords);
 
     </main>
 
-
-
-    <!-- JAVASCRIPT -->
-
     <script>
         const API_URL = 'api/search_products.php';
 
@@ -915,11 +795,6 @@ $endRecord = min($offset + $perPage, $totalRecords);
         const suggestionsBox = document.getElementById('productSuggestions');
         const productIdInput = document.getElementById('productId');
         const purchaseForm = document.getElementById('purchaseForm');
-
-
-        // --------------------------------------------------
-        // CLEAR PRODUCT DETAILS
-        // --------------------------------------------------
 
         function clearProduct() {
 
@@ -941,11 +816,6 @@ $endRecord = min($offset + $perPage, $totalRecords);
 
             calcPurchase();
         }
-
-
-        // --------------------------------------------------
-        // CALCULATE PURCHASE TOTAL
-        // --------------------------------------------------
 
         function calcPurchase() {
 
@@ -980,22 +850,12 @@ $endRecord = min($offset + $perPage, $totalRecords);
                 money(total - paid);
         }
 
-
-        // --------------------------------------------------
-        // HIDE SUGGESTIONS
-        // --------------------------------------------------
-
         function hideSuggestions() {
 
             suggestionsBox.style.display = 'none';
 
             activeSuggestion = -1;
         }
-
-
-        // --------------------------------------------------
-        // RENDER API SEARCH RESULTS
-        // --------------------------------------------------
 
         function renderSuggestions(products) {
 
@@ -1056,11 +916,6 @@ $endRecord = min($offset + $perPage, $totalRecords);
             suggestionsBox.style.display = 'block';
         }
 
-
-        // --------------------------------------------------
-        // KEYBOARD SELECTION HIGHLIGHTING
-        // --------------------------------------------------
-
         function setActiveSuggestion(index) {
 
             const items = suggestionsBox.querySelectorAll(
@@ -1083,11 +938,6 @@ $endRecord = min($offset + $perPage, $totalRecords);
 
             }
         }
-
-
-        // --------------------------------------------------
-        // LIVE PRODUCT SEARCH API
-        // --------------------------------------------------
 
         async function searchProducts(query) {
 
@@ -1140,11 +990,6 @@ $endRecord = min($offset + $perPage, $totalRecords);
             }
         }
 
-
-        // --------------------------------------------------
-        // SEARCH WHILE TYPING
-        // --------------------------------------------------
-
         searchInput.addEventListener('input', function() {
 
             const query = this.value.trim();
@@ -1171,12 +1016,6 @@ $endRecord = min($offset + $perPage, $totalRecords);
             }, 250);
 
         });
-
-
-        // --------------------------------------------------
-        // FETCH EXACT SELECTED PRODUCT BY ID
-        // Returns true when successful, false on error.
-        // --------------------------------------------------
 
         async function selectProduct(id) {
 
@@ -1278,11 +1117,6 @@ $endRecord = min($offset + $perPage, $totalRecords);
             }
         }
 
-
-        // --------------------------------------------------
-        // KEYBOARD NAVIGATION
-        // --------------------------------------------------
-
         searchInput.addEventListener('keydown', function(e) {
 
             const items = suggestionsBox.querySelectorAll(
@@ -1330,11 +1164,6 @@ $endRecord = min($offset + $perPage, $totalRecords);
 
         });
 
-
-        // --------------------------------------------------
-        // CLOSE DROPDOWN WHEN CLICKING OUTSIDE
-        // --------------------------------------------------
-
         document.addEventListener('click', function(e) {
 
             if (!e.target.closest('.product-search-wrap')) {
@@ -1342,11 +1171,6 @@ $endRecord = min($offset + $perPage, $totalRecords);
             }
 
         });
-
-
-        // --------------------------------------------------
-        // QUANTITY AND PAYMENT CALCULATIONS
-        // --------------------------------------------------
 
         ['quantity', 'amountPaid'].forEach(id => {
 
@@ -1359,23 +1183,179 @@ $endRecord = min($offset + $perPage, $totalRecords);
 
 
         // --------------------------------------------------
-        // RECENT PURCHASES SEARCH
+        // DYNAMIC SEARCH ACROSS ALL PURCHASE RECORDS
         // --------------------------------------------------
 
-        document.getElementById('purchaseSearch')
-            .addEventListener('input', function(e) {
+        let purchaseSearchTimer = null;
+        let purchaseSearchController = null;
 
-                const value = e.target.value.toLowerCase();
+        const purchaseSearchInput =
+            document.getElementById('purchaseSearch');
 
-                document.querySelectorAll(
-                    '#purchaseRows tr[data-search]'
-                ).forEach(row => {
+        const purchaseRows =
+            document.getElementById('purchaseRows');
 
-                    row.hidden = !row.dataset.search.includes(value);
+        purchaseSearchInput.addEventListener('input', function() {
+
+            clearTimeout(purchaseSearchTimer);
+
+            if (purchaseSearchController) {
+                purchaseSearchController.abort();
+            }
+
+            const query = this.value.trim();
+
+            purchaseSearchTimer = setTimeout(function() {
+
+                searchAllPurchases(query);
+
+            }, 300);
+
+        });
+
+
+        async function searchAllPurchases(query) {
+
+            if (purchaseSearchController) {
+                purchaseSearchController.abort();
+            }
+
+            purchaseSearchController = new AbortController();
+
+            purchaseRows.innerHTML = `
+        <tr>
+            <td colspan="6" class="empty">
+                Searching all purchase records...
+            </td>
+        </tr>
+    `;
+
+            try {
+
+                const params = new URLSearchParams({
+                    q: query,
+                    date_from: <?= json_encode($dateFrom) ?>,
+                    date_to: <?= json_encode($dateTo) ?>
+                });
+
+                const response = await fetch(
+                    'api/search_product_purchases.php?' + params.toString(), {
+                        headers: {
+                            'Accept': 'application/json'
+                        },
+                        cache: 'no-store',
+                        signal: purchaseSearchController.signal
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok || !result.success) {
+                    throw new Error(result.message || 'Search failed.');
+                }
+
+                // Update all matching rows.
+                purchaseRows.innerHTML = result.html;
+
+                // Update total summary.
+                const totalRow = document.querySelector(
+                    '.purchase-total-row'
+                );
+
+                if (totalRow) {
+
+                    const cells = totalRow.querySelectorAll('td');
+
+                    cells[1].textContent = result.total_quantity;
+
+                    cells[3].textContent = '₹ ' + result.total_amount;
+
+                }
+
+                // Update record information.
+                const info = document.querySelector('.purchase-info .muted');
+
+                if (info) {
+
+                    info.innerHTML = `
+                Showing
+                <b>${result.total_records ? 1 : 0}</b>
+                -
+                <b>${result.total_records}</b>
+                of
+                <b>${result.total_records}</b>
+                purchases
+            `;
+
+                }
+
+                // Hide pagination while displaying all search results.
+                const pagination = document.querySelector(
+                    '.purchase-pagination'
+                );
+
+                if (pagination) {
+                    pagination.style.display = query ? 'none' : '';
+                }
+
+                // Reattach edit functionality to dynamically loaded rows.
+                attachPurchaseEditEvents();
+
+            } catch (error) {
+
+                if (error.name === 'AbortError') {
+                    return;
+                }
+
+                purchaseRows.innerHTML = `
+            <tr>
+                <td colspan="6" class="empty">
+                    ${error.message}
+                </td>
+            </tr>
+        `;
+
+            }
+
+        }
+
+
+        // --------------------------------------------------
+        // ATTACH EDIT EVENTS TO DYNAMICALLY LOADED ROWS
+        // --------------------------------------------------
+
+        function attachPurchaseEditEvents() {
+
+            document.querySelectorAll('.edit-purchase').forEach(button => {
+
+                if (button.dataset.editAttached === '1') {
+                    return;
+                }
+
+                button.dataset.editAttached = '1';
+
+                button.addEventListener('click', function() {
+
+                    try {
+
+                        const purchase = JSON.parse(
+                            this.dataset.purchase
+                        );
+
+                        editPurchase(purchase);
+
+                    } catch (error) {
+
+                        alert('Unable to load purchase details.');
+
+                    }
 
                 });
 
             });
+
+        }
+
 
 
         // --------------------------------------------------
@@ -1493,41 +1473,11 @@ $endRecord = min($offset + $perPage, $totalRecords);
 
 
         // Attach Edit button events.
-        document.querySelectorAll('.edit-purchase').forEach(button => {
+        attachPurchaseEditEvents();
 
-            button.addEventListener('click', function() {
-
-                try {
-
-                    const purchase = JSON.parse(
-                        this.dataset.purchase
-                    );
-
-                    editPurchase(purchase);
-
-                } catch (error) {
-
-                    alert('Unable to load purchase details.');
-
-                }
-
-            });
-
-        });
-
-
-        // Cancel edit and return to new purchase mode.
         document.getElementById('cancelEditBtn')
             .addEventListener('click', resetPurchaseForm);
-
-
-        // --------------------------------------------------
-        // SAVE OR UPDATE PURCHASE
-        // Same API endpoint handles both operations.
-        // --------------------------------------------------
-
         purchaseForm.addEventListener('submit', async function(e) {
-
             e.preventDefault();
 
             if (!selected || !productIdInput.value) {
@@ -1570,10 +1520,7 @@ $endRecord = min($offset + $perPage, $totalRecords);
                 }
 
                 msg.className = 'message success';
-
                 msg.textContent = result.message;
-
-                // Reload the same page, preserving date filters and page.
                 setTimeout(function() {
                     location.reload();
                 }, 700);
@@ -1589,11 +1536,7 @@ $endRecord = min($offset + $perPage, $totalRecords);
                 btn.disabled = false;
 
             }
-
         });
-
-
-        // Initial calculation.
         calcPurchase();
     </script>
 
