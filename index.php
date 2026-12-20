@@ -67,6 +67,9 @@ if ($editId) {
                 href="stock-inventory.php" class="btn btn-light">Stock Inventory</a><a href="product_purchases.php" class="btn btn-light">Product Purchases</a><a href="reports.php"
                 class="btn btn-light">Reports</a><a href="customers.php" class="btn btn-light">Customers</a><a
                 href="settings.php" class="btn btn-light">Settings</a>
+            <a href="profit_loss/index.php" class="btn btn-light">
+                Profit & Loss
+            </a>
             <?php if (isLoggedIn()): ?>
 
                 <?php
