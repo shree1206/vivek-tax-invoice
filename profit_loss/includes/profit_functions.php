@@ -58,7 +58,16 @@ function pl_get_summary(PDO $pdo, $start, $end)
       FROM (
         SELECT
           (isa.quantity / NULLIF(ii.qty,0)) * $salesExpr AS sales_value,
-          isa.quantity * pp.final_rate AS purchase_cost,
+          CASE
+            WHEN EXISTS (
+              SELECT 1
+              FROM products p
+              WHERE p.id = isa.product_id
+              AND p.product_quantity IN (100, 200, 300, 500, 750, 1000, 1500, 2000, 2500)
+            )
+            THEN (isa.quantity / NULLIF(pp.quantity, 0)) * pp.total_amount
+            ELSE isa.quantity * pp.final_rate
+            END AS purchase_cost,
           isa.quantity AS sold_qty
         FROM invoice_stock_allocations isa
         INNER JOIN invoices i ON i.id = isa.invoice_id
@@ -99,9 +108,22 @@ function pl_get_product_summary(PDO $pdo, $start, $end)
         p.product_name,
         SUM(isa.quantity) AS sold_qty,
         SUM((isa.quantity / NULLIF(ii.qty,0)) * $salesExpr) AS sales_value,
-        SUM(isa.quantity * pp.final_rate) AS purchase_cost,
+        SUM(
+          CASE
+            WHEN p.product_quantity IN (100, 200, 300, 500, 750, 1000, 1500, 2000, 2500)
+            THEN (isa.quantity / NULLIF(pp.quantity, 0)) * pp.total_amount
+            ELSE isa.quantity * pp.final_rate
+          END
+        ) AS purchase_cost,
+
         SUM((isa.quantity / NULLIF(ii.qty,0)) * $salesExpr)
-          - SUM(isa.quantity * pp.final_rate) AS gross_profit,
+        - SUM(
+          CASE
+            WHEN p.product_quantity IN (100, 200, 300, 500, 750, 1000, 1500, 2000, 2500)
+            THEN (isa.quantity / NULLIF(pp.quantity, 0)) * pp.total_amount
+            ELSE isa.quantity * pp.final_rate
+        END
+          ) AS gross_profit,
         COUNT(DISTINCT i.id) AS invoice_count
       FROM invoice_stock_allocations isa
       INNER JOIN invoices i ON i.id = isa.invoice_id
@@ -161,10 +183,29 @@ function pl_get_product_transactions(PDO $pdo, $productId, $start, $end)
         pp.id AS purchase_id, pp.purchase_date,
         pp.product_name_snapshot,
         pp.final_rate AS purchase_rate_incl_gst,
-        (isa.quantity * pp.final_rate) AS purchase_cost,
+        CASE
+          WHEN EXISTS (
+            SELECT 1
+            FROM products p
+            WHERE p.id = isa.product_id
+            AND p.product_quantity IN (100, 200, 300, 500, 750, 1000, 1500, 2000, 2500)
+          )
+          THEN (isa.quantity / NULLIF(pp.quantity, 0)) * pp.total_amount
+          ELSE isa.quantity * pp.final_rate
+          END AS purchase_cost,
         ((isa.quantity / NULLIF(ii.qty,0)) * $salesExpr) AS sales_value,
         ((isa.quantity / NULLIF(ii.qty,0)) * $salesExpr)
-          - (isa.quantity * pp.final_rate) AS gross_profit
+        -
+        CASE
+          WHEN EXISTS (
+            SELECT 1
+            FROM products p
+            WHERE p.id = isa.product_id
+              AND p.product_quantity IN (100, 200, 300, 500, 750, 1000, 1500, 2000, 2500)
+          )
+          THEN (isa.quantity / NULLIF(pp.quantity, 0)) * pp.total_amount
+          ELSE isa.quantity * pp.final_rate
+          END AS gross_profit
       FROM invoice_stock_allocations isa
       INNER JOIN invoices i ON i.id = isa.invoice_id
       INNER JOIN invoice_items ii ON ii.id = isa.invoice_item_id
