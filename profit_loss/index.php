@@ -42,7 +42,7 @@ function e($v)
       <div>
         <p class="eyebrow">FINANCIAL REPORTING</p>
         <h1>Profit &amp; Loss</h1>
-        <p class="muted">Product-wise realized margin from actual purchase-batch allocations.</p>
+        <p class="muted">Product-wise realized margin from actual purchase-batch allocations, including tank accessory components.</p>
       </div>
       <a class="button secondary" href="expenses.php">Manage expenses</a>
     </section>
@@ -57,12 +57,13 @@ function e($v)
     <div class="notice">
       <strong>Cost basis:</strong> Purchase cost uses <code>product_purchases.final_rate</code> (GST-inclusive).
       Sales value includes the invoice's apportioned GST so both sides are compared on a GST-inclusive basis.
+      Self Cleaning Tank stand and assembly kit allocations are included in both sales value and purchase cost at their purchase value, so they contribute zero profit/loss while the tank's gross spread remains accurate.
       This is a cash-value gross spread, not a statutory GST-adjusted accounting profit.
     </div>
 
     <section class="cards">
-      <article class="metric"><span>Allocated sales value</span><strong><?= pl_money($summary['sales_value']) ?></strong><small>GST-inclusive</small></article>
-      <article class="metric"><span>Purchase cost of sold stock</span><strong><?= pl_money($summary['purchase_cost']) ?></strong><small>Using final_rate</small></article>
+      <article class="metric"><span>Allocated sales value (incl. tank accessories at cost)</span><strong><?= pl_money($summary['sales_value']) ?></strong><small>GST-inclusive</small></article>
+      <article class="metric"><span>Purchase cost of sold stock (incl. tank accessories)</span><strong><?= pl_money($summary['purchase_cost']) ?></strong><small>Using final_rate</small></article>
       <article class="metric positive"><span>Gross profit / spread</span><strong><?= pl_money($summary['gross_profit']) ?></strong><small>Before business expenses</small></article>
       <article class="metric"><span>Business expenses</span><strong><?= pl_money($summary['expenses']) ?></strong><small>Entered expenses only</small></article>
       <article class="metric <?= $summary['net_profit'] >= 0 ? 'positive' : 'negative' ?>"><span>Net operating result</span><strong><?= pl_money($summary['net_profit']) ?></strong><small>Gross spread less expenses</small></article>
@@ -73,7 +74,7 @@ function e($v)
       <div class="panel-heading">
         <div>
           <h2>Product-wise profit report</h2>
-          <p class="muted">Select a product to see every invoice and purchase batch contributing to its profit.</p>
+          <p class="muted">Select a product to see every invoice and purchase batch contributing to its profit. Tank accessory values are included at cost with zero spread.</p>
         </div>
       </div>
       <div class="table-wrap">

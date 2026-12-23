@@ -118,8 +118,11 @@ try {
         throw new RuntimeException('Invalid tax type.');
     }
 
+    $billableItems = array_values(array_filter($items, fn($it) => ($it['item_type'] ?? 'product') !== 'accessory'));
+    if (!$billableItems) throw new RuntimeException('At least one billable invoice item is required.');
+
     $tot = calculateInvoice(
-        $items,
+        $billableItems,
         $rate,
         $mode,
         $round,
@@ -142,7 +145,7 @@ try {
         }
 
         $tot = calculateInvoiceFromTotal(
-            $items,
+            $billableItems,
             (float) $d['final_total'],
             $rate,
             $round,
@@ -150,6 +153,18 @@ try {
         );
 
         $mode = 'exclusive';
+    }
+
+    // Copy the recalculated billable line values back without changing accessory purchase rates.
+    $billableIndexes = [];
+    foreach ($items as $itemIndex => $itemValue) {
+        if (($itemValue['item_type'] ?? 'product') !== 'accessory') $billableIndexes[] = $itemIndex;
+    }
+    foreach ($billableItems as $billableIndex => $billableItem) {
+        if (isset($billableIndexes[$billableIndex])) {
+            $items[$billableIndexes[$billableIndex]]['rate'] = $billableItem['rate'];
+            $items[$billableIndexes[$billableIndex]]['amount'] = $billableItem['amount'];
+        }
     }
 
     $pdo->beginTransaction();
@@ -254,9 +269,10 @@ try {
             unit,
             qty,
             rate,
-            amount
+            amount,
+            item_type
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
     ");
 
     foreach ($items as $it) {
@@ -273,7 +289,8 @@ try {
             $it['unit'],
             $it['qty'],
             $it['rate'],
-            $it['amount']
+            $it['amount'],
+            $it['item_type'] ?? 'product'
         ]);
 
         $invoiceItemId = (int) $pdo->lastInsertId();

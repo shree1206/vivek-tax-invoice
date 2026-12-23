@@ -77,6 +77,7 @@ foreach ($rows as $r) {
                             <th>Bill no.</th>
                             <th>Sale date</th>
                             <th>Customer</th>
+                            <th>Component / item</th>
                             <th>Purchase batch</th>
                             <th>Purchase date</th>
                             <th>Qty sold</th>
@@ -88,12 +89,13 @@ foreach ($rows as $r) {
                     </thead>
                     <tbody>
                         <?php if (!$rows): ?><tr>
-                                <td colspan="10" class="empty">No allocated sales for this product in this period.</td>
+                                <td colspan="11" class="empty">No allocated sales for this product in this period.</td>
                             </tr><?php endif; ?>
                         <?php foreach ($rows as $r): ?><tr>
                                 <td><?= e($r['bill_no']) ?></td>
                                 <td><?= e($r['invoice_date']) ?></td>
                                 <td><?= e($r['bill_to']) ?></td>
+                                <td><?= e($r['description']) ?></td>
                                 <td>#<?= (int)$r['purchase_id'] ?></td>
                                 <td><?= e($r['purchase_date']) ?></td>
                                 <td><?= number_format((float)$r['allocated_qty'], 3) ?></td>

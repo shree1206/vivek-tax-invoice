@@ -1,4 +1,4 @@
-﻿(() => {
+(() => {
   "use strict";
 
   const body = document.getElementById("itemsBody");
@@ -148,6 +148,7 @@
             e.preventDefault();
 
             input.value = name;
+            updateTankAccessoryVisibility(tr);
 
             // Store actual product ID.
             input.dataset.productId = String(productId);
@@ -194,6 +195,43 @@
     searchTimers.set(tr, timer);
   }
 
+  async function loadAccessoryBatches(tr, kind) {
+    const select = tr.querySelector(`.accessory-batch[data-kind="${kind}"]`);
+    const note = tr.querySelector(".accessory-note");
+    select.innerHTML = '<option value="">Loading purchase batches...</option>';
+    select.style.display = 'block';
+    try {
+      const response = await fetch(`api/accessory_stock.php?kind=${encodeURIComponent(kind)}`, {cache:'no-store'});
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.message || 'Unable to load stock');
+      select.innerHTML = '<option value="">Select purchase date / batch</option>';
+      (result.batches || []).forEach(batch => {
+        const option = document.createElement('option');
+        option.value = JSON.stringify({product_id:Number(batch.product_id),purchase_id:Number(batch.purchase_id),rate:Number(batch.final_rate),product_name:String(batch.product_name)});
+        option.textContent = `${batch.product_name} | ${batch.purchase_date} | Available: ${Number(batch.available_quantity).toFixed(3)} | Purchase rate: ₹${Number(batch.final_rate).toFixed(2)}`;
+        select.appendChild(option);
+      });
+      if (!result.batches || !result.batches.length) {
+        select.innerHTML = '<option value="">No available stock</option>';
+      }
+      if (note) note.textContent = 'Accessory quantity will match the Self Cleaning Tank quantity.';
+    } catch (error) {
+      select.innerHTML = '<option value="">Stock could not be loaded</option>';
+      if (note) note.textContent = error.message;
+    }
+  }
+
+  function updateTankAccessoryVisibility(tr) {
+    const name = tr.querySelector('.item-description').value.toLowerCase();
+    const panel = tr.querySelector('.tank-accessories');
+    const isTank = name.includes('self cleaning') && name.includes('tank');
+    panel.style.display = isTank ? 'block' : 'none';
+    if (!isTank) {
+      panel.querySelectorAll('input[type=checkbox]').forEach(cb => cb.checked = false);
+      panel.querySelectorAll('select').forEach(sel => { sel.value=''; sel.style.display='none'; });
+    }
+  }
+
   function refreshStockHint(tr) {
     const input = tr.querySelector(".item-description");
     const hint = tr.querySelector(".item-stock");
@@ -230,10 +268,14 @@
           <div class="product-suggestions"></div>
         </div>
 
-        <small
-          class="item-stock"
-          style="display:block;font-size:11px;margin-top:3px"
-        ></small>
+        <small class="item-stock" style="display:block;font-size:11px;margin-top:3px"></small>
+        <div class="tank-accessories" style="display:none;margin-top:8px;padding:8px;border:1px solid #dfe4ed;border-radius:8px">
+          <label style="display:block;font-size:12px"><input type="checkbox" class="accessory-toggle" data-kind="stand"> Self Cleaning Stand</label>
+          <select class="accessory-batch" data-kind="stand" style="display:none;width:100%;margin:5px 0 8px"></select>
+          <label style="display:block;font-size:12px"><input type="checkbox" class="accessory-toggle" data-kind="assembly"> Assembly Kit</label>
+          <select class="accessory-batch" data-kind="assembly" style="display:none;width:100%;margin:5px 0 0"></select>
+          <small class="accessory-note" style="display:block;margin-top:5px"></small>
+        </div>
       </td>
 
       <td>
@@ -260,7 +302,6 @@
         <input
           type="number"
           class="item-rate numeric"
-          readonly
           min="0"
           step="0.01"
           required
@@ -303,6 +344,16 @@
       }
     }
 
+    tr.querySelectorAll('.accessory-toggle').forEach(toggle => {
+      toggle.addEventListener('change', () => {
+        const kind = toggle.dataset.kind;
+        const select = tr.querySelector(`.accessory-batch[data-kind="${kind}"]`);
+        if (toggle.checked) loadAccessoryBatches(tr, kind);
+        else { select.value = ''; select.style.display = 'none'; }
+      });
+    });
+    updateTankAccessoryVisibility(tr);
+
     // Search the API whenever the user types in Description.
     descriptionInput.addEventListener("input", () => {
       // A changed description means the previous batch selection is invalid.
@@ -314,6 +365,7 @@
       const hint = tr.querySelector(".item-stock");
       if (hint) hint.textContent = "";
 
+      updateTankAccessoryVisibility(tr);
       searchProducts(tr, descriptionInput.value);
       calc();
     });
@@ -332,6 +384,12 @@
     // Other inputs only need invoice calculation.
     tr.querySelectorAll(".item-unit, .item-qty").forEach((input) => {
       input.addEventListener("input", calc);
+    });
+
+    // Allow manual Rate editing.
+    tr.querySelector(".item-rate").addEventListener("input", () => {
+      manualRateMode = true;
+      calc();
     });
 
     tr.querySelector(".remove-row").addEventListener("click", () => {
@@ -433,53 +491,90 @@
     return parts.join(" ") + " Rupees Only";
   }
 
+  let manualRateMode = false;
+
   function calc() {
     const rows = [...body.rows];
 
-    const total = Math.round(num(grandInput.value) * 100) / 100;
     const rate = num(document.getElementById("gstRate").value);
     const rounding = document.getElementById("roundingMode").value;
     const type = document.getElementById("taxType").value;
 
-    const rawTax = total - total / (1 + rate / 100);
+    let total = 0;
+    let subtotal = 0;
 
-    const cg = type === "intra" ? roundTax(rawTax / 2, rounding) : 0;
-    const sg = type === "intra" ? roundTax(rawTax / 2, rounding) : 0;
-    const ig = type === "inter" ? roundTax(rawTax, rounding) : 0;
+    let cg = 0;
+    let sg = 0;
+    let ig = 0;
 
-    const subtotal = Math.max(
-      0,
-      Math.round((total - cg - sg - ig) * 100) / 100,
-    );
+    if (manualRateMode) {
+      rows.forEach((tr, index) => {
+        const qty = num(tr.querySelector(".item-qty").value);
+        const itemRate = num(tr.querySelector(".item-rate").value);
 
-    const qtyTotal = rows.reduce(
-      (sum, tr) => sum + num(tr.querySelector(".item-qty").value),
-      0,
-    );
+        const amount = Math.round(qty * itemRate * 100) / 100;
 
-    let allocated = 0;
+        subtotal += amount;
 
-    rows.forEach((tr, index) => {
-      const qty = num(tr.querySelector(".item-qty").value);
+        tr.querySelector(".sr-cell").textContent = index + 1;
 
-      let amount = 0;
+        tr.querySelector(".amount-cell").textContent = money(amount);
+      });
 
-      if (index === rows.length - 1) {
-        amount = Math.round((subtotal - allocated) * 100) / 100;
-      } else if (qtyTotal > 0) {
-        amount = Math.round(((subtotal * qty) / qtyTotal) * 100) / 100;
-      }
+      subtotal = Math.round(subtotal * 100) / 100;
 
-      allocated += amount;
+      // Calculate GST on taxable subtotal.
+      const rawTax = (subtotal * rate) / 100;
 
-      tr.querySelector(".sr-cell").textContent = index + 1;
+      cg = type === "intra" ? roundTax(rawTax / 2, rounding) : 0;
+      sg = type === "intra" ? roundTax(rawTax / 2, rounding) : 0;
+      ig = type === "inter" ? roundTax(rawTax, rounding) : 0;
 
-      tr.querySelector(".item-rate").value = qty
-        ? (amount / qty).toFixed(2)
-        : "";
+      total = Math.round((subtotal + cg + sg + ig) * 100) / 100;
 
-      tr.querySelector(".amount-cell").textContent = money(amount);
-    });
+      // Update grand total automatically.
+      grandInput.value = total.toFixed(2);
+    } else {
+      // EXISTING AUTOMATIC CALCULATION MODE
+      total = Math.round(num(grandInput.value) * 100) / 100;
+
+      const rawTax = total - total / (1 + rate / 100);
+
+      cg = type === "intra" ? roundTax(rawTax / 2, rounding) : 0;
+      sg = type === "intra" ? roundTax(rawTax / 2, rounding) : 0;
+      ig = type === "inter" ? roundTax(rawTax, rounding) : 0;
+
+      subtotal = Math.max(0, Math.round((total - cg - sg - ig) * 100) / 100);
+
+      const qtyTotal = rows.reduce(
+        (sum, tr) => sum + num(tr.querySelector(".item-qty").value),
+        0,
+      );
+
+      let allocated = 0;
+
+      rows.forEach((tr, index) => {
+        const qty = num(tr.querySelector(".item-qty").value);
+
+        let amount = 0;
+
+        if (index === rows.length - 1) {
+          amount = Math.round((subtotal - allocated) * 100) / 100;
+        } else if (qtyTotal > 0) {
+          amount = Math.round(((subtotal * qty) / qtyTotal) * 100) / 100;
+        }
+
+        allocated += amount;
+
+        tr.querySelector(".sr-cell").textContent = index + 1;
+
+        tr.querySelector(".item-rate").value = qty
+          ? (amount / qty).toFixed(2)
+          : "";
+
+        tr.querySelector(".amount-cell").textContent = money(amount);
+      });
+    }
 
     document.getElementById("subtotalView").textContent = money(subtotal);
     document.getElementById("taxableView").textContent = money(subtotal);
@@ -493,7 +588,10 @@
     document.getElementById("wordsView").textContent = words(total);
   }
 
-  grandInput.addEventListener("input", calc);
+  grandInput.addEventListener("input", () => {
+    manualRateMode = false;
+    calc();
+  });
 
   document.getElementById("addRow").addEventListener("click", () => {
     addRow();
@@ -520,25 +618,32 @@
 
     data.final_total = num(grandInput.value);
 
-    data.items = [...body.rows].map((tr) => {
+    data.items = [];
+    let accessoryBatchMissing = false;
+    [...body.rows].forEach((tr) => {
       const descriptionInput = tr.querySelector(".item-description");
-
-      return {
-        description: descriptionInput.value.trim(),
-
-        unit: tr.querySelector(".item-unit").value.trim(),
-
-        qty: num(tr.querySelector(".item-qty").value),
-
-        rate: num(tr.querySelector(".item-rate").value),
-
-        // Actual product ID.
+      if (descriptionInput.value.trim()) data.items.push({
+        description: descriptionInput.value.trim(), unit: tr.querySelector(".item-unit").value.trim(),
+        qty: num(tr.querySelector(".item-qty").value), rate: num(tr.querySelector(".item-rate").value),
         product_id: Number(descriptionInput.dataset.productId || 0),
-
-        // Exact selected purchase batch ID.
-        selected_purchase_id: Number(descriptionInput.dataset.purchaseId || 0),
-      };
+        selected_purchase_id: Number(descriptionInput.dataset.purchaseId || 0), item_type: 'product'
+      });
+      tr.querySelectorAll('.accessory-toggle:checked').forEach(toggle => {
+        const kind = toggle.dataset.kind;
+        const select = tr.querySelector(`.accessory-batch[data-kind="${kind}"]`);
+        if (!select.value) { accessoryBatchMissing = true; return; }
+        const selected = JSON.parse(select.value);
+        data.items.push({
+          description: selected.product_name || (kind === 'stand' ? 'Self Cleaning Stand' : 'Assembly Kit'),
+          unit: 'Pcs', qty: num(tr.querySelector('.item-qty').value), rate: selected.rate,
+          product_id: selected.product_id, selected_purchase_id: selected.purchase_id, item_type: 'accessory'
+        });
+      });
     });
+    if (accessoryBatchMissing) {
+      alert('Please select a purchase date / batch for each selected accessory.');
+      return;
+    }
 
     const id = Number(data.id || 0);
     const url = id ? "api/update_invoice.php" : "api/save_invoice.php";
@@ -596,7 +701,24 @@
       document.getElementById("roundingMode").value = initial.rounding_mode;
       document.getElementById("taxType").value = initial.tax_type || "intra";
 
-      (initial.items || []).forEach((item) => addRow(item));
+      const savedItems = initial.items || [];
+      savedItems.filter(item => item.item_type !== 'accessory').forEach(item => addRow(item));
+      savedItems.filter(item => item.item_type === 'accessory').forEach(async accessory => {
+        const kind = /assembly/i.test(accessory.description) ? 'assembly' : 'stand';
+        const tankRow = [...body.rows].find(row => {
+          const value = row.querySelector('.item-description').value.toLowerCase();
+          return value.includes('self cleaning') && value.includes('tank');
+        });
+        if (!tankRow) return;
+        const toggle = tankRow.querySelector(`.accessory-toggle[data-kind="${kind}"]`);
+        toggle.checked = true;
+        await loadAccessoryBatches(tankRow, kind);
+        const select = tankRow.querySelector(`.accessory-batch[data-kind="${kind}"]`);
+        [...select.options].forEach(option => {
+          if (!option.value) return;
+          try { const batch = JSON.parse(option.value); if (batch.product_id === Number(accessory.product_id) && batch.purchase_id === Number(accessory.selected_purchase_id)) select.value = option.value; } catch (_) {}
+        });
+      });
     } else {
       addRow();
     }

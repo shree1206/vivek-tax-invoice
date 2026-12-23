@@ -95,8 +95,11 @@ try {
         ? 'inter'
         : 'intra';
 
+    $billableItems = array_values(array_filter($items, fn($it) => ($it['item_type'] ?? 'product') !== 'accessory'));
+    if (!$billableItems) throw new RuntimeException('At least one billable invoice item is required.');
+
     $tot = calculateInvoice(
-        $items,
+        $billableItems,
         $rate,
         $mode,
         $round,
@@ -118,7 +121,7 @@ try {
         }
 
         $tot = calculateInvoiceFromTotal(
-            $items,
+            $billableItems,
             (float) $finalTotal,
             $rate,
             $round,
@@ -126,6 +129,18 @@ try {
         );
 
         $mode = 'exclusive';
+    }
+
+    // Copy the recalculated billable line values back without changing accessory purchase rates.
+    $billableIndexes = [];
+    foreach ($items as $itemIndex => $itemValue) {
+        if (($itemValue['item_type'] ?? 'product') !== 'accessory') $billableIndexes[] = $itemIndex;
+    }
+    foreach ($billableItems as $billableIndex => $billableItem) {
+        if (isset($billableIndexes[$billableIndex])) {
+            $items[$billableIndexes[$billableIndex]]['rate'] = $billableItem['rate'];
+            $items[$billableIndexes[$billableIndex]]['amount'] = $billableItem['amount'];
+        }
     }
 
     $pdo->beginTransaction();
@@ -247,52 +262,16 @@ try {
             unit,
             qty,
             rate,
-            amount
+            amount,
+            item_type
         )
-        VALUES (?, ?, ?, ?, ?, ?)
-    ");
-
-    $insertAllocation = $pdo->prepare("
-        INSERT INTO invoice_stock_allocations (
-            invoice_id,
-            invoice_item_id,
-            product_id,
-            purchase_id,
-            quantity,
-            created_at
-        )
-        VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
     ");
 
     foreach ($items as $it) {
-
         $productId = (int) $it['product_id'];
-
-        $selectedPurchaseId = (int) (
-            $it['selected_purchase_id'] ?? 0
-        );
-
+        $selectedPurchaseId = (int) ($it['selected_purchase_id'] ?? 0);
         $qty = round((float) $it['qty'], 3);
-
-        $checkPurchase = $pdo->prepare("
-            SELECT id
-            FROM product_purchases
-            WHERE id = ?
-              AND product_id = ?
-            FOR UPDATE
-        ");
-
-        $checkPurchase->execute([
-            $selectedPurchaseId,
-            $productId
-        ]);
-
-        if (!$checkPurchase->fetch(PDO::FETCH_ASSOC)) {
-            throw new RuntimeException(
-                "Selected purchase batch does not belong to product: " .
-                    $it['description']
-            );
-        }
 
         $insertItem->execute([
             $id,
@@ -300,24 +279,24 @@ try {
             $it['unit'],
             $qty,
             $it['rate'],
-            $it['amount']
+            $it['amount'],
+            $it['item_type'] ?? 'product'
         ]);
 
         $invoiceItemId = (int) $pdo->lastInsertId();
-
         if ($invoiceItemId <= 0) {
-            throw new RuntimeException(
-                'Unable to create invoice item.'
-            );
+            throw new RuntimeException('Unable to create invoice item.');
         }
 
-        $insertAllocation->execute([
+        deductInvoiceItemStock(
+            $pdo,
             $id,
             $invoiceItemId,
-            $productId,
+            $it['description'],
+            $qty,
             $selectedPurchaseId,
-            $qty
-        ]);
+            $productId
+        );
     }
 
     $pdo->commit();

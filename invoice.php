@@ -104,8 +104,11 @@ $waLink = !empty($waNumber) ? $wa : $waGeneric;
                         <td><?= h($it['description']) ?></td>
                         <td><?= h($it['unit']) ?></td>
                         <td><?= h($it['qty']) ?></td>
-                        <td><?= money($it['rate']) ?></td>
-                        <td><?= money($it['amount']) ?></td>
+                        <?php if (($it['item_type'] ?? 'product') === 'accessory'): ?>
+                            <td></td><td></td>
+                        <?php else: ?>
+                            <td><?= money($it['rate']) ?></td><td><?= money($it['amount']) ?></td>
+                        <?php endif; ?>
                     </tr><?php endforeach; ?><?php for ($i = count($items); $i < 5; $i++): ?>
                     <tr class="blank">
                         <td>&nbsp;</td>

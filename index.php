@@ -20,6 +20,7 @@ if ($editId) {
         ii.unit,
         ii.qty,
         ii.rate,
+        ii.item_type,
 
         COALESCE((
             SELECT isa.product_id

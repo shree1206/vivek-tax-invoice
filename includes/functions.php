@@ -135,7 +135,8 @@ function normalizeItems(array $items): array
       'unit' => trim($it['unit'] ?? ''),
       'qty' => $qty,
       'rate' => $rate,
-      'amount' => round($qty * $rate, 2),
+      'amount' => (($it['item_type'] ?? 'product') === 'accessory' ? 0 : round($qty * $rate, 2)),
+      'item_type' => (($it['item_type'] ?? 'product') === 'accessory' ? 'accessory' : 'product'),
       'product_id' => (int) ($it['product_id'] ?? 0),
       // Preserve selected purchase batch ID
       'selected_purchase_id' => (int) (

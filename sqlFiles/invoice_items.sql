@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS `invoice_items` (
   `qty` decimal(12,3) NOT NULL DEFAULT '1.000',
   `rate` decimal(12,2) NOT NULL DEFAULT '0.00',
   `amount` decimal(12,2) NOT NULL DEFAULT '0.00',
+  `item_type` enum('product','accessory') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'product',
   PRIMARY KEY (`id`),
   KEY `fk_invoice_items_invoice` (`invoice_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=150 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

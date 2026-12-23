@@ -40,3 +40,9 @@ The v2 schema adds customers, payments, settings, invoice sequence and invoice t
 - Restrict invoice edits/deletions after filing or payment as required by your accounting process.
 - Set the Public website base URL in Settings to the actual public URL for WhatsApp sharing. `localhost` URLs cannot be opened by customers.
 - WhatsApp sharing uses click-to-chat (`wa.me`) and requires the customer to send the prepared message. It does not send messages automatically.
+
+## Self Cleaning Tank accessories (stand / assembly kit)
+
+Before deploying this version, run `migrations/2026_12_23_invoice_accessory_type.sql` once against the application database. This adds `invoice_items.item_type`, allowing accessory stock lines to be tracked separately from billable invoice lines. The accessory stock endpoint searches active products whose names contain `stand` or `assembly`; make sure the stand and assembly-kit product records and purchase batches exist in Product Purchases.
+
+When editing an invoice, saved accessory allocations are restored to the corresponding Self Cleaning Tank row. Accessory quantities follow the tank quantity. Their invoice line rate is retained at the selected batch purchase rate for inventory traceability, while line amount is zero and the printed invoice omits rate and amount for accessory lines. Profit & Loss queries exclude accessory lines.
