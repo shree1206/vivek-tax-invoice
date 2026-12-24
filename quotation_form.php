@@ -225,6 +225,40 @@ if ($id) {
             row.querySelector('.unit').value = it.unit || '';
             row.querySelector('.qty').value = it.qty || 1;
             row.querySelector('.rate').value = it.rate || 0;
+
+            if (it.product_id) {
+                row.dataset.editLoading = '1';
+                row.dataset.savedAmount = Number(it.amount || 0);
+
+                row.querySelector('.amount').value =
+                    Number(it.amount || 0).toFixed(2);
+
+                fetch('api/search_products.php?id=' + encodeURIComponent(it.product_id))
+                    .then(res => res.json())
+                    .then(d => {
+                        if (d.success && d.product) {
+                            const product = d.product;
+
+                            const isTank =
+                                product.calculation_mode === 'addition' ||
+                                Number(product.is_tank_only) === 1;
+
+                            row.dataset.isTank = isTank ? '1' : '0';
+
+                            row.dataset.tankTotalRate = isTank ?
+                                Number(product.total_final_rate || product.final_rate || 0) :
+                                '';
+                        }
+                    })
+                    .catch(error => {
+                        console.error('Unable to load existing product details:', error);
+                    })
+                    .finally(() => {
+                        row.dataset.editLoading = '0';
+                        calc();
+                    });
+            }
+
             row.querySelector('.remove').onclick = () => {
                 row.remove();
                 calc()
@@ -259,9 +293,9 @@ if ($id) {
                                     // For tank products, Amount uses the saved total rate for the tank capacity.
                                     const isTank = d.product.calculation_mode === 'addition' || Number(d.product.is_tank_only) === 1;
                                     row.dataset.isTank = isTank ? '1' : '0';
-                                    row.dataset.tankTotalRate = isTank
-                                        ? (d.product.total_final_rate || d.product.final_rate || 0)
-                                        : '';
+                                    row.dataset.tankTotalRate = isTank ?
+                                        (d.product.total_final_rate || d.product.final_rate || 0) :
+                                        '';
                                     row.querySelector('.rate').value = d.product.final_rate || 0;
                                     row.querySelector('.unit').value = row.querySelector('.unit').value || 'Pcs';
                                 }
@@ -289,12 +323,20 @@ if ($id) {
             box.querySelectorAll('.q-item').forEach(r => {
                 const qty = Number(r.querySelector('.qty').value) || 0;
                 const rate = Number(r.querySelector('.rate').value) || 0;
-                const amountRate = r.dataset.isTank === '1'
-                    ? (Number(r.dataset.tankTotalRate) || rate)
-                    : rate;
-                let a = qty * amountRate;
+                let a;
+
+                if (r.dataset.editLoading === '1') {
+                    a = Number(r.dataset.savedAmount) || 0;
+                } else {
+                    const amountRate = r.dataset.isTank === '1' ?
+                        (Number(r.dataset.tankTotalRate) || rate) :
+                        rate;
+
+                    a = qty * amountRate;
+                }
+
                 r.querySelector('.amount').value = a.toFixed(2);
-                sub += a
+                sub += a;
             });
             sub = Math.round(sub * 100) / 100;
             let rate = Number(document.getElementById('gst_rate').value),
