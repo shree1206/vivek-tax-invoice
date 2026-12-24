@@ -1,0 +1,34 @@
+VIVEK ENTERPRISES - QUOTATION / ESTIMATE MODULE
+
+FILES ADDED:
+- quotations.php                 Quotation list and search
+- quotation_form.php             Create/edit quotation
+- quotation_view.php             View and print quotation
+- api/save_quotation.php         Authenticated create/update API
+- migrations/2026_12_24_create_quotations.sql
+
+EXISTING FILES UPDATED:
+- index.php                      Adds quotation navigation and quote-to-invoice prefill
+- api/save_invoice.php           Marks quotation converted only after invoice and stock save succeeds
+- invoices.php                   Adds quotation navigation
+- customers.php                  Adds quotation navigation
+
+INSTALLATION:
+1. BACK UP your vivek_enterprises database and project folder.
+2. Copy the new PHP files and updated files into your existing application folder. Keep your existing config/database.php and all local configuration files.
+3. Open phpMyAdmin, select vivek_enterprises, and run:
+   migrations/2026_12_24_create_quotations.sql
+4. Open the application and click Quotations in the top navigation.
+5. Create a test quotation and verify the printed estimate.
+6. Use Convert to invoice to open the existing invoice form prefilled with quotation details. Review product rows, invoice date, tax and purchase batch selection before saving.
+
+SAFETY / DESIGN:
+- The migration only creates quotation_sequences, quotations and quotation_items. It does not drop or alter existing invoice, customer, product or inventory tables.
+- Quotation save/edit does not deduct, reserve or otherwise modify inventory.
+- Invoice conversion reuses the existing invoice form and save endpoint. Existing stock allocation logic runs only when the invoice is saved.
+- A quotation is marked converted in the same invoice transaction; if invoice/stock save fails, the quotation remains unconverted.
+- Existing quote lines linked to a product retain product_id. Custom description lines without a product can be quoted, but must be selected as valid products in the invoice form before invoice saving.
+
+NOTES:
+- The uploaded ZIP did not contain config/database.php. Preserve the working config/database.php from your current installation; do not replace it with a blank or guessed config.
+- Test on a database backup/staging copy before production use. This module has been PHP syntax-checked but cannot be executed against your live MySQL data from this workspace.

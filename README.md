@@ -46,3 +46,11 @@ The v2 schema adds customers, payments, settings, invoice sequence and invoice t
 Before deploying this version, run `migrations/2026_12_23_invoice_accessory_type.sql` once against the application database. This adds `invoice_items.item_type`, allowing accessory stock lines to be tracked separately from billable invoice lines. The accessory stock endpoint searches active products whose names contain `stand` or `assembly`; make sure the stand and assembly-kit product records and purchase batches exist in Product Purchases.
 
 When editing an invoice, saved accessory allocations are restored to the corresponding Self Cleaning Tank row. Accessory quantities follow the tank quantity. Their invoice line rate is retained at the selected batch purchase rate for inventory traceability, while line amount is zero and the printed invoice omits rate and amount for accessory lines. Profit & Loss queries exclude accessory lines.
+
+
+## Quotation / Estimate Management (added 2026-12-24)
+- Run `migrations/2026_12_24_create_quotations.sql` once after backing up the database.
+- Open `quotations.php` to create, edit, search, view and print estimates.
+- Quotations use separate `quotations`, `quotation_items` and `quotation_sequences` tables.
+- Saving a quotation does not reserve or deduct stock. Convert it to an invoice to use the existing invoice and stock workflow.
+- The uploaded project archive did not include the local `config/database.php`; retain the working configuration from your installation.
