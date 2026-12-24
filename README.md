@@ -54,3 +54,28 @@ When editing an invoice, saved accessory allocations are restored to the corresp
 - Quotations use separate `quotations`, `quotation_items` and `quotation_sequences` tables.
 - Saving a quotation does not reserve or deduct stock. Convert it to an invoice to use the existing invoice and stock workflow.
 - The uploaded project archive did not include the local `config/database.php`; retain the working configuration from your installation.
+
+
+## Database Backup module (added 2026-12-25)
+- Open **Settings → Database backup** or visit `backup.php` after signing in.
+- Click **Download database backup** to stream a `.sql` export of all base-table structures and records, plus database views.
+- The export is generated on demand and is not retained on the web server.
+- The download endpoint requires an authenticated session and a per-session CSRF token.
+- Store downloaded backups in a secure location. Restore only into the intended database after taking a separate backup of any existing data.
+- The SQL export does not include MySQL users/grants, stored procedures, functions, scheduled events or triggers. It backs up the application's table data and views.
+
+## Yes! The database backup module in your uploaded ZIP fetches all records from all tables in the currently selected MySQL database, not just invoices or quotations.
+
+I checked api/download_database_backup.php in your project.
+## What gets included in the backup?
+
+Database component	            Backup
+All database tables	            Yes
+All records in every table	    Yes
+Table structures and columns	Yes
+Primary keys and indexes	    Yes
+Auto-increment definitions	    Yes
+Foreign key definitions	        Yes
+Database views	                Yes
+Binary data (BLOB)	            Yes
+It discovers tables automatically using SHOW FULL TABLES, then exports their structures an

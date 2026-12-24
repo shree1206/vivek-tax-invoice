@@ -16,7 +16,7 @@ $co = company($pdo); ?><!DOCTYPE html>
         <div><strong><?= h($co['business_name']) ?></strong><span>Company settings</span></div>
         <nav class="top-actions nav-links"><a class="btn btn-light" href="index.php">New invoice</a><a
                 class="btn btn-light" href="invoices.php">Invoices</a><a class="btn btn-light"
-                href="reports.php">Reports</a><a class="btn btn-light" href="customers.php">Customers</a>
+                href="reports.php">Reports</a><a class="btn btn-light" href="customers.php">Customers</a><a class="btn btn-light" href="backup.php">Database backup</a>
             <?php if (isLoggedIn()): ?>
 
                 <?php
