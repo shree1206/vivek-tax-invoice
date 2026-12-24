@@ -56,7 +56,23 @@ $rows = $q->fetchAll(PDO::FETCH_ASSOC);
                                 <td><?= $r['valid_until'] ? h(date('d-m-Y', strtotime($r['valid_until']))) : '—' ?></td>
                                 <td>₹ <?= money($r['grand_total']) ?></td>
                                 <td><?= h(ucfirst($r['status'])) ?></td>
-                                <td><a class="text-link" href="quotation_view.php?id=<?= $r['id'] ?>">View</a> · <?php if ($r['status'] !== 'converted'): ?><a class="text-link" href="quotation_form.php?id=<?= $r['id'] ?>">Edit</a><?php else: ?><a class="text-link" href="invoice.php?id=<?= (int)$r['converted_invoice_id'] ?>">Invoice</a><?php endif; ?></td>
+                                <td>
+                                    <a class="text-link" href="quotation_view.php?id=<?= $r['id'] ?>">View</a>
+                                    ·
+                                    <?php if ($r['status'] !== 'converted'): ?>
+                                        <a class="text-link" href="quotation_form.php?id=<?= $r['id'] ?>">Edit</a>
+                                        ·
+                                        <button
+                                            type="button"
+                                            class="text-link delete-quotation"
+                                            data-id="<?= (int)$r['id'] ?>"
+                                            style="border:0;background:none;color:#dc2626;cursor:pointer;">
+                                            Delete
+                                        </button>
+                                    <?php else: ?>
+                                        <a class="text-link" href="invoice.php?id=<?= (int)$r['converted_invoice_id'] ?>">Invoice</a>
+                                    <?php endif; ?>
+                                </td>
                             </tr><?php endforeach; ?>
                         <?php if (!$rows): ?><tr>
                                 <td colspan="7" class="empty">No quotations yet. Create your first quotation.</td>
@@ -69,6 +85,45 @@ $rows = $q->fetchAll(PDO::FETCH_ASSOC);
         document.getElementById('quoteSearch').addEventListener('input', e => {
             const v = e.target.value.toLowerCase();
             document.querySelectorAll('#quoteRows tr[data-search]').forEach(r => r.hidden = !r.dataset.search.includes(v));
+        });
+
+        document.querySelectorAll('.delete-quotation').forEach(btn => {
+            btn.addEventListener('click', async function() {
+
+                const id = this.dataset.id;
+
+                if (!confirm('Are you sure you want to delete this quotation? This action cannot be undone.')) {
+                    return;
+                }
+
+                this.disabled = true;
+                this.textContent = 'Deleting...';
+
+                try {
+                    const response = await fetch('api/delete_quotation.php', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            id: id
+                        })
+                    });
+
+                    const result = await response.json();
+
+                    if (!response.ok || !result.success) {
+                        throw new Error(result.message || 'Unable to delete quotation.');
+                    }
+
+                    this.closest('tr').remove();
+
+                } catch (error) {
+                    alert(error.message);
+                    this.disabled = false;
+                    this.textContent = 'Delete';
+                }
+            });
         });
     </script>
 </body>
