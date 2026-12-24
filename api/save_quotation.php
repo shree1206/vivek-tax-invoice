@@ -24,13 +24,41 @@ try {
         $rate = (float)($it['rate'] ?? 0);
         if ($desc === '' || !is_finite($qty) || $qty <= 0 || !is_finite($rate) || $rate < 0) continue;
         $pid = (int)($it['product_id'] ?? 0);
+        $tankCapacity = 0;
         if ($pid > 0) {
-            $p = $pdo->prepare('SELECT id FROM products WHERE id=? AND is_active=1');
+            $p = $pdo->prepare("
+            SELECT id, product_quantity
+            FROM products
+            WHERE id = ? AND is_active = 1
+        ");
             $p->execute([$pid]);
-            if (!$p->fetchColumn()) $pid = 0;
+            $product = $p->fetch(PDO::FETCH_ASSOC);
+
+            if (!$product) {
+                $pid = 0;
+            } else {
+                $capacity = (int)$product['product_quantity'];
+
+                if (in_array($capacity, [100, 200, 300, 500, 750, 1000, 1500, 2000, 2500], true)) {
+                    $tankCapacity = $capacity;
+                }
+            }
         }
-        $clean[] = ['product_id' => $pid ?: null, 'description' => $desc, 'unit' => trim($it['unit'] ?? '') ?: null, 'qty' => $qty, 'rate' => $rate, 'amount' => round($qty * $rate, 2)];
+
+        $amount = $tankCapacity > 0
+            ? round($qty * $tankCapacity * $rate, 2)
+            : round($qty * $rate, 2);
+
+        $clean[] = [
+            'product_id' => $pid ?: null,
+            'description' => $desc,
+            'unit' => trim($it['unit'] ?? '') ?: null,
+            'qty' => $qty,
+            'rate' => $rate,
+            'amount' => $amount
+        ];
     }
+
     if (!$clean) throw new RuntimeException('No valid quotation items found.');
     $gst = (float)($d['gst_rate'] ?? 18);
     if (!in_array($gst, [0.0, 5.0, 12.0, 18.0, 28.0], true)) throw new RuntimeException('Invalid GST rate.');
@@ -40,7 +68,15 @@ try {
     if (!in_array($round, ['up', 'nearest', 'paise'], true)) throw new RuntimeException('Invalid rounding mode.');
     $taxType = $d['tax_type'] ?? 'intra';
     if (!in_array($taxType, ['intra', 'inter'], true)) throw new RuntimeException('Invalid supply type.');
-    $tot = calculateInvoice($clean, $gst, $taxMode, $round, $taxType);
+
+    $tot = calculateInvoiceForQuotation(
+        $clean,
+        $gst,
+        $taxMode,
+        $round,
+        $taxType
+    );
+
     $customerId = (int)($d['customer_id'] ?? 0);
     if ($customerId > 0) {
         $c = $pdo->prepare('SELECT id,name FROM customers WHERE id=?');
@@ -54,6 +90,9 @@ try {
     if (!in_array($status, ['draft', 'sent', 'accepted', 'rejected'], true)) $status = 'draft';
     $pdo->beginTransaction();
     $params = [$customerId, $name, trim($d['customer_phone'] ?? '') ?: null, trim($d['customer_gstin'] ?? '') ?: null, trim($d['customer_address'] ?? '') ?: null, $date, $valid ?: null, trim($d['place_of_supply'] ?? '') ?: null, $gst, $taxMode, $round, $taxType, $tot['subtotal'], $tot['taxable'], $tot['cgst'], $tot['sgst'], $tot['igst'], $tot['grand'], trim($d['notes'] ?? '') ?: null, $status];
+    // print_r($params);
+    // echo "\n";
+    // exit;
     if ($id) {
         $q = $pdo->prepare("SELECT status FROM quotations WHERE id=? FOR UPDATE");
         $q->execute([$id]);

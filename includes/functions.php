@@ -52,6 +52,62 @@ function calculateInvoice(array $items, float $rate, string $mode, string $round
   $grand = ($mode === 'inclusive') ? $subtotal : ($subtotal + $cgst + $sgst + $igst);
   return ['subtotal' => $subtotal, 'taxable' => round($taxable, 2), 'cgst' => $cgst, 'sgst' => $sgst, 'igst' => $igst, 'grand' => round($grand, 2), 'tax_total' => round($taxTotal, 2)];
 }
+
+function calculateInvoiceForQuotation(
+  array $clean,
+  float $gst,
+  string $taxMode,
+  string $round,
+  string $taxType = 'intra'
+): array {
+  $subtotal = 0;
+
+  foreach ($clean as $it) {
+    $subtotal += (float)$it['amount'];
+  }
+
+  $subtotal = round($subtotal, 2);
+
+  $taxable = ($taxMode === 'inclusive' && $gst > 0)
+    ? $subtotal / (1 + $gst / 100)
+    : $subtotal;
+
+  $taxTotal = ($taxMode === 'inclusive')
+    ? $subtotal - $taxable
+    : $taxable * $gst / 100;
+
+  $roundValue = function ($value) use ($round) {
+    return $round === 'up'
+      ? ceil($value - 1e-8)
+      : ($round === 'nearest'
+        ? round($value, 0, PHP_ROUND_HALF_UP)
+        : round($value, 2));
+  };
+
+  $cgst = $sgst = $igst = 0;
+
+  if ($taxType === 'inter') {
+    $igst = $roundValue($taxTotal);
+  } else {
+    $cgst = $roundValue($taxTotal / 2);
+    $sgst = $roundValue($taxTotal / 2);
+  }
+
+  $grand = ($taxMode === 'inclusive')
+    ? $subtotal
+    : ($subtotal + $cgst + $sgst + $igst);
+
+  return [
+    'subtotal' => $subtotal,
+    'taxable' => round($taxable, 2),
+    'cgst' => $cgst,
+    'sgst' => $sgst,
+    'igst' => $igst,
+    'grand' => round($grand, 2),
+    'tax_total' => round($taxTotal, 2)
+  ];
+}
+
 function calculateInvoiceFromTotal(array &$items, float $total, float $rate, string $rounding, string $taxType): array
 {
   if (!is_finite($total) || $total <= 0 || round($total, 2) != $total)

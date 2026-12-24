@@ -218,7 +218,7 @@ if ($id) {
         function addRow(it = {}) {
             const row = document.createElement('div');
             row.className = 'q-item';
-            row.innerHTML = `<label class="field desc">Product / description<div class="suggest-wrap"><input class="desc-input" autocomplete="off" placeholder="Search product or type description"><div class="suggestions" hidden></div></div></label><label class="field">Unit<input class="unit" placeholder="Pcs"></label><label class="field">Qty/Ltr<input class="qty" type="number" min="0.001" step="0.001" value="1"></label><label class="field">Rate (₹)<input class="rate" type="number" min="0" step="0.01" value="0"></label><label class="field">Amount<input class="amount" readonly value="0.00"></label><button type="button" class="btn btn-light remove">×</button>`;
+            row.innerHTML = `<label class="field desc">Product / description<div class="suggest-wrap"><input class="desc-input" autocomplete="off" placeholder="Search product or type description"><div class="suggestions" hidden></div></div></label><label class="field">Unit<input class="unit" placeholder="Pcs"></label><label class="field">Qty/Ltr<input class="qty" type="number" min="0.001" step="any" value="1"></label><label class="field">Rate (₹)<input class="rate" type="number" min="0" step="any" value="0"></label><label class="field">Amount<input class="amount" readonly value="0.00"></label><button type="button" class="btn btn-light remove">×</button>`;
             box.appendChild(row);
             row.querySelector('.desc-input').value = it.description || '';
             row.querySelector('.desc-input').dataset.productId = it.product_id || '';
@@ -255,6 +255,13 @@ if ($id) {
                                 if (d.success) {
                                     inp.value = d.product.product_name;
                                     inp.dataset.productId = d.product.id;
+                                    // Keep Rate as the per-litre final rate.
+                                    // For tank products, Amount uses the saved total rate for the tank capacity.
+                                    const isTank = d.product.calculation_mode === 'addition' || Number(d.product.is_tank_only) === 1;
+                                    row.dataset.isTank = isTank ? '1' : '0';
+                                    row.dataset.tankTotalRate = isTank
+                                        ? (d.product.total_final_rate || d.product.final_rate || 0)
+                                        : '';
                                     row.querySelector('.rate').value = d.product.final_rate || 0;
                                     row.querySelector('.unit').value = row.querySelector('.unit').value || 'Pcs';
                                 }
@@ -280,7 +287,12 @@ if ($id) {
         function calc() {
             let sub = 0;
             box.querySelectorAll('.q-item').forEach(r => {
-                let a = (Number(r.querySelector('.qty').value) || 0) * (Number(r.querySelector('.rate').value) || 0);
+                const qty = Number(r.querySelector('.qty').value) || 0;
+                const rate = Number(r.querySelector('.rate').value) || 0;
+                const amountRate = r.dataset.isTank === '1'
+                    ? (Number(r.dataset.tankTotalRate) || rate)
+                    : rate;
+                let a = qty * amountRate;
                 r.querySelector('.amount').value = a.toFixed(2);
                 sub += a
             });
